@@ -1,0 +1,662 @@
+
+
+import {
+  PDFDocument,
+  rgb,
+  StandardFonts,
+  degrees,
+  pushGraphicsState,
+  popGraphicsState,
+  rectangle,
+  clip,
+  endPath,
+} from "pdf-lib";
+
+// --------------------------------------------------
+// Font helpers
+// --------------------------------------------------
+
+async function embedEditorFonts(pdfDoc) {
+  const [
+    regularFont,
+    boldFont,
+    italicFont,
+    boldItalicFont,
+  ] = await Promise.all([
+    pdfDoc.embedFont(StandardFonts.Helvetica),
+    pdfDoc.embedFont(StandardFonts.HelveticaBold),
+    pdfDoc.embedFont(StandardFonts.HelveticaOblique),
+    pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique),
+  ]);
+
+  return {
+    regularFont,
+    boldFont,
+    italicFont,
+    boldItalicFont,
+  };
+}
+
+function getEditorFont(pdfFonts, style = {}) {
+  const weight = String(
+    style.fontWeight ?? style.weight ?? "400"
+  ).toLowerCase();
+
+  const isBold =
+    weight === "bold" ||
+    (
+      Number.isFinite(Number(weight)) &&
+      Number(weight) >= 600
+    );
+
+  const fontStyle = String(
+    style.fontStyle ?? "normal"
+  ).toLowerCase();
+
+  const isItalic = fontStyle === "italic";
+
+  if (isBold && isItalic) {
+    return pdfFonts.boldItalicFont;
+  }
+
+  if (isBold) {
+    return pdfFonts.boldFont;
+  }
+
+  if (isItalic) {
+    return pdfFonts.italicFont;
+  }
+
+  return pdfFonts.regularFont;
+}
+
+// --------------------------------------------------
+// Color helper
+// --------------------------------------------------
+
+function getColor(value = "#111827") {
+  if (typeof value !== "string") {
+    return rgb(0.07, 0.09, 0.15);
+  }
+
+  const hex = value.trim().replace(/^#/, "");
+
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+    return rgb(0.07, 0.09, 0.15);
+  }
+
+  const number = parseInt(hex, 16);
+
+  return rgb(
+    ((number >> 16) & 255) / 255,
+    ((number >> 8) & 255) / 255,
+    (number & 255) / 255
+  );
+}
+
+function getOpacity(style = {}, element = {}) {
+  const value = Number(
+    style.opacity ?? element.opacity ?? 1
+  );
+
+  if (!Number.isFinite(value)) {
+    return 1;
+  }
+
+  return Math.max(0, Math.min(1, value));
+}
+
+// --------------------------------------------------
+// Original PDF text bounds
+// --------------------------------------------------
+
+function getTextBox(text) {
+  const fontSize =
+    Number(text.pdfFontSize) ||
+    Number(text.pdfHeight) ||
+    Number(text.fontSize) ||
+    12;
+
+  const x = Number(text.pdfX);
+  const baselineY = Number(text.pdfY);
+  const width = Number(text.pdfWidth);
+
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(baselineY) ||
+    !Number.isFinite(width) ||
+    width <= 0 ||
+    !Number.isFinite(fontSize) ||
+    fontSize <= 0
+  ) {
+    return null;
+  }
+
+  const height = fontSize * 1.2;
+
+  return {
+    x,
+    y: baselineY - fontSize * 0.25,
+    baselineY,
+    width,
+    height,
+    fontSize,
+  };
+}
+
+function coverText(page, box) {
+  page.drawRectangle({
+    x: box.x - 1,
+    y: box.y - 1,
+    width: box.width + 2,
+    height: box.height + 2,
+    color: rgb(1, 1, 1),
+    borderWidth: 0,
+  });
+}
+
+// --------------------------------------------------
+// Editor coordinates to PDF coordinates
+// Assumes editor x/y/width/height use PDF points.
+// --------------------------------------------------
+
+function getPdfPosition(page, element) {
+  const pageHeight = page.getHeight();
+
+  const x = Number(element.x);
+  const y = Number(element.y);
+  const width = Number(element.width);
+  const height = Number(element.height);
+
+  return {
+    x: Number.isFinite(x) ? x : 0,
+    y:
+      pageHeight -
+      (Number.isFinite(y) ? y : 0) -
+      (Number.isFinite(height) ? height : 0),
+    width: Number.isFinite(width) ? width : 0,
+    height: Number.isFinite(height) ? height : 0,
+  };
+}
+
+// --------------------------------------------------
+// Draw editor-created elements
+// --------------------------------------------------
+
+function drawEditorElement(page, element, pdfFonts) {
+  const type = element.type;
+  const style = element.style || {};
+  const box = getPdfPosition(page, element);
+  const opacity = getOpacity(style, element);
+
+  if (
+    box.width <= 0 ||
+    box.height <= 0
+  ) {
+    return;
+  }
+
+  // Highlight
+  if (type === "highlight") {
+    page.drawRectangle({
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      color: getColor(
+        style.backgroundColor || style.color || "#FFFF00"
+      ),
+      opacity,
+      borderWidth: 0,
+    });
+
+    return;
+  }
+
+  // Underline
+  if (type === "underline") {
+    page.drawLine({
+      start: {
+        x: box.x,
+        y: box.y,
+      },
+      end: {
+        x: box.x + box.width,
+        y: box.y,
+      },
+      thickness: Number(style.strokeWidth) || 2,
+      color: getColor(style.color || "#111827"),
+      opacity,
+    });
+
+    return;
+  }
+
+  // Strikethrough
+  if (type === "strikethrough") {
+    const middleY = box.y + box.height / 2;
+
+    page.drawLine({
+      start: {
+        x: box.x,
+        y: middleY,
+      },
+      end: {
+        x: box.x + box.width,
+        y: middleY,
+      },
+      thickness: Number(style.strokeWidth) || 2,
+      color: getColor(style.color || "#111827"),
+      opacity,
+    });
+
+    return;
+  }
+
+  // Shapes
+  if (type === "shape") {
+    const options = {
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      borderWidth: Number(style.strokeWidth) || 2,
+      borderColor: getColor(style.stroke || "#111827"),
+      opacity,
+    };
+
+    if (
+      style.fill &&
+      style.fill !== "transparent" &&
+      style.fill !== "none"
+    ) {
+      options.color = getColor(style.fill);
+    }
+
+    if (element.shape === "circle") {
+      page.drawEllipse({
+        ...options,
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+        xScale: box.width / 2,
+        yScale: box.height / 2,
+      });
+    } else {
+      page.drawRectangle(options);
+    }
+
+    return;
+  }
+
+  // Redaction overlay
+  if (type === "redact") {
+    page.drawRectangle({
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      color: getColor(
+        style.backgroundColor || "#000000"
+      ),
+      opacity,
+      borderWidth: 0,
+    });
+
+    return;
+  }
+
+  // Freehand drawing
+  if (type === "drawing") {
+    const points = element.points || [];
+    const pageHeight = page.getHeight();
+
+    for (let i = 1; i < points.length; i += 1) {
+      const previous = points[i - 1];
+      const current = points[i];
+
+      page.drawLine({
+        start: {
+          x: Number(previous.x) || 0,
+          y: pageHeight - (Number(previous.y) || 0),
+        },
+        end: {
+          x: Number(current.x) || 0,
+          y: pageHeight - (Number(current.y) || 0),
+        },
+        thickness: Number(style.strokeWidth) || 2,
+        color: getColor(style.color || "#111827"),
+        opacity,
+      });
+    }
+
+    return;
+  }
+
+  // Text elements
+  if (type === "text") {
+    const fontSize = Number(style.fontSize) || 18;
+    const content = String(element.text ?? "");
+    const font = getEditorFont(pdfFonts, style);
+
+    // Draw text background
+    const backgroundColor = style.backgroundColor;
+
+    if (
+      backgroundColor &&
+      backgroundColor !== "transparent" &&
+      backgroundColor !== "none"
+    ) {
+      page.drawRectangle({
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        color: getColor(backgroundColor),
+        opacity,
+        borderWidth: 0,
+      });
+    }
+
+    // Calculate horizontal alignment
+    const textWidth = font.widthOfTextAtSize(
+      content,
+      fontSize
+    );
+
+    let textX = box.x;
+
+    if (style.align === "center") {
+      textX += Math.max(
+        0,
+        (box.width - textWidth) / 2
+      );
+    } else if (style.align === "right") {
+      textX += Math.max(
+        0,
+        box.width - textWidth
+      );
+    }
+
+    // Calculate baseline from the element box
+  const textY =
+  box.y + box.height - fontSize - 8;
+
+page.drawText(content, {
+  x: textX + 8,
+  y: textY,
+  size: fontSize,
+  font,
+  color: getColor(style.color || "#111827"),
+  maxWidth: Math.max(1, box.width - 16),
+  opacity,
+});
+ if (
+      style.textDecoration === "underline" &&
+      content.length > 0
+    ) {
+      const underlineX = textX + 8;
+      const underlineWidth = Math.min(
+        textWidth,
+        Math.max(0, box.width - 16)
+      );
+
+      if (underlineWidth > 0) {
+        page.drawLine({
+          start: {
+            x: underlineX,
+            y: textY - 2,
+          },
+          end: {
+            x: underlineX + underlineWidth,
+            y: textY - 2,
+          },
+          thickness: Math.max(0.75, fontSize / 18),
+          color: getColor(style.color || "#111827"),
+          opacity,
+        });
+      }
+    }
+
+    return;
+  }
+}
+
+
+
+
+
+async function drawEditorImage(pdfDoc, page, element) {
+  const src = element.src;
+
+  if (
+    typeof src !== "string" ||
+    !src.startsWith("data:image/")
+  ) {
+    throw new Error("The image source is missing or invalid.");
+  }
+
+  const commaIndex = src.indexOf(",");
+
+  if (commaIndex === -1) {
+    throw new Error("The image data URL is invalid.");
+  }
+
+  const header = src.slice(0, commaIndex).toLowerCase();
+  const base64Data = src.slice(commaIndex + 1);
+
+  let binaryString;
+
+  try {
+    binaryString = atob(base64Data);
+  } catch {
+    throw new Error("Could not decode the image data.");
+  }
+
+  const imageBytes = new Uint8Array(binaryString.length);
+
+  for (let i = 0; i < binaryString.length; i += 1) {
+    imageBytes[i] = binaryString.charCodeAt(i);
+  }
+
+  let embeddedImage;
+
+  if (header.includes("image/png")) {
+    embeddedImage = await pdfDoc.embedPng(imageBytes);
+  } else if (
+    header.includes("image/jpeg") ||
+    header.includes("image/jpg")
+  ) {
+    embeddedImage = await pdfDoc.embedJpg(imageBytes);
+  } else {
+    throw new Error(
+      "Unsupported image format. Please use PNG or JPG."
+    );
+  }
+
+  const box = getPdfPosition(page, element);
+
+  if (box.width <= 0 || box.height <= 0) {
+    throw new Error("The image width or height is invalid.");
+  }
+
+  const crop = {
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    ...(element.crop ?? {}),
+  };
+
+  const top = Math.max(0, Math.min(95, Number(crop.top) || 0));
+  const right = Math.max(0, Math.min(95, Number(crop.right) || 0));
+  const bottom = Math.max(0, Math.min(95, Number(crop.bottom) || 0));
+  const left = Math.max(0, Math.min(95, Number(crop.left) || 0));
+
+  if (left + right >= 100 || top + bottom >= 100) {
+    throw new Error("Invalid image crop values.");
+  }
+
+  // Convert crop percentages into a PDF clipping rectangle.
+  const cropX = box.x + (box.width * left) / 100;
+  const cropY = box.y + (box.height * bottom) / 100;
+  const cropWidth = box.width * (1 - (left + right) / 100);
+  const cropHeight = box.height * (1 - (top + bottom) / 100);
+
+  // Clip the image to the visible crop area.
+  page.pushOperators(
+    pushGraphicsState(),
+    rectangle(cropX, cropY, cropWidth, cropHeight),
+    clip(),
+    endPath()
+  );
+
+  try {
+    page.drawImage(embeddedImage, {
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      rotate: degrees(Number(element.rotation) || 0),
+      opacity: getOpacity(element.style || {}, element),
+    });
+  } finally {
+    page.pushOperators(popGraphicsState());
+  }
+}
+// --------------------------------------------------
+// Create edited PDF
+// --------------------------------------------------
+
+export async function createEditedPdf({
+  file,
+  removedPdfTexts = [],
+  editedTexts = [],
+  elements = [],
+}) {
+  if (!file) {
+    throw new Error("Please open a PDF first.");
+  }
+
+  const buffer = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(buffer);
+  const pages = pdfDoc.getPages();
+  const pdfFonts = await embedEditorFonts(pdfDoc);
+
+  // 1. Cover removed original PDF text
+  for (const text of removedPdfTexts) {
+    const page = pages[Number(text.pageNumber) - 1];
+
+    if (!page) continue;
+
+    const box = getTextBox(text);
+
+    if (!box) {
+      console.warn(
+        "Skipped removed text with invalid coordinates:",
+        text.id
+      );
+      continue;
+    }
+
+    coverText(page, box);
+  }
+
+  // 2. Cover and replace edited original PDF text
+  for (const text of editedTexts) {
+    const page = pages[Number(text.pageNumber) - 1];
+
+    if (!page) continue;
+
+    const box = getTextBox(text);
+
+    if (!box) {
+      console.warn(
+        "Skipped edited text with invalid coordinates:",
+        text.id
+      );
+      continue;
+    }
+
+    coverText(page, box);
+
+    const style = {
+      ...(text.style || {}),
+      ...text,
+    };
+
+    const font = getEditorFont(pdfFonts, style);
+    const replacement = String(text.text ?? "");
+
+ page.drawText(replacement, {
+  x: box.x,
+  y: box.baselineY + box.fontSize * 0.2,
+  size: box.fontSize,
+  font,
+  color: getColor(style.color || "#111827"),
+  maxWidth: Math.max(1, box.width),
+});
+  }
+
+  // 3. Draw newly created editor elements
+  for (const element of elements) {
+    const pageIndex = Number(element.pageNumber) - 1;
+    const page = pages[pageIndex];
+
+    if (!page) {
+      console.warn(
+        "Skipped element with invalid page number:",
+        element.id
+      );
+      continue;
+    }
+
+    try {
+      
+if (element.type === "image") {
+  await drawEditorImage(pdfDoc, page, element);
+} else {
+  drawEditorElement(page, element, pdfFonts);
+}
+   
+} catch (error) {
+  console.error(
+    `Could not export element ${element.id}:`,
+    error
+  );
+
+  if (element.type === "image") {
+    throw error;
+  }
+
+    }
+  }
+
+  return await pdfDoc.save();
+}
+
+// --------------------------------------------------
+// Download PDF
+// --------------------------------------------------
+
+export async function downloadPdf(
+  pdfBytes,
+  fileName = "edited-document.pdf"
+) {
+  const blob = new Blob([pdfBytes], {
+    type: "application/pdf",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = fileName;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
