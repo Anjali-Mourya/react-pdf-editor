@@ -30,6 +30,7 @@ onRecognizedOcrWords,
 onSelectOcrWord,
 onEditOcrWord,
 onRemoveOcrWord,
+eraserColor = "#FFFFFF",
 }) {
   const [pageSize, setPageSize] =
     useState(null);
@@ -58,8 +59,9 @@ onRemoveOcrWord,
       return;
     }
 
-    onSelectElement(null);
-    onSelectPdfText(null);
+onSelectElement(null);
+onSelectPdfText(null);
+onSelectOcrWord(null);
   };
 
   // --------------------------------------------------
@@ -136,6 +138,7 @@ onRemoveOcrWord,
   onRemovePdfText={
     onRemovePdfText
   }
+  eraserColor={eraserColor}
 >
           <PdfViewer
             pdf={pdf}

@@ -206,6 +206,45 @@ function PropertiesPanel({ selectedElement, onUpdateElement }) {
                 </p>
               </div>
             )}
+
+
+            {selectedElement.type === "erase" && (
+  <div className="space-y-3 p-4">
+    <h3 className="text-sm font-semibold text-gray-900">
+      Eraser Properties
+    </h3>
+
+    <label
+      htmlFor="eraser-element-color"
+      className="block text-xs font-medium text-gray-600"
+    >
+      Fill color
+    </label>
+
+    <input
+      id="eraser-element-color"
+      type="color"
+      value={
+        selectedElement.style?.backgroundColor ||
+        "#FFFFFF"
+      }
+      onChange={(event) =>
+        handleUpdate({
+          style: {
+            ...selectedElement.style,
+            backgroundColor: event.target.value,
+            opacity: 1,
+          },
+        })
+      }
+      className="h-10 w-full cursor-pointer rounded border border-gray-300 p-1"
+    />
+
+    <p className="text-xs text-gray-500">
+      Changes the fill color of the selected eraser rectangle.
+    </p>
+  </div>
+)}
           </>
         ) : (
           <div className="p-4">

@@ -77,15 +77,18 @@ return lines
       return null;
     }
 
-    return {
-      id: `ocr-${Date.now()}-${index}`,
-      text,
-      confidence,
-      x,
-      y,
-      width,
-      height,
-    };
+ return {
+  id: `ocr-${globalThis.crypto?.randomUUID?.() ??
+    `${Date.now()}-${index}`}`,
+  text,
+  confidence,
+  x,
+  y,
+  width,
+  height,
+  sourceWidth: canvas.width,
+  sourceHeight: canvas.height,
+};
   })
   .filter(Boolean);
   } catch (error) {

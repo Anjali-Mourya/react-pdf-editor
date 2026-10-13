@@ -1,5 +1,4 @@
 
-
 import {
   PDFDocument,
   rgb,
@@ -44,10 +43,7 @@ function getEditorFont(pdfFonts, style = {}) {
 
   const isBold =
     weight === "bold" ||
-    (
-      Number.isFinite(Number(weight)) &&
-      Number(weight) >= 600
-    );
+    (Number.isFinite(Number(weight)) && Number(weight) >= 600);
 
   const fontStyle = String(
     style.fontStyle ?? "normal"
@@ -55,17 +51,9 @@ function getEditorFont(pdfFonts, style = {}) {
 
   const isItalic = fontStyle === "italic";
 
-  if (isBold && isItalic) {
-    return pdfFonts.boldItalicFont;
-  }
-
-  if (isBold) {
-    return pdfFonts.boldFont;
-  }
-
-  if (isItalic) {
-    return pdfFonts.italicFont;
-  }
+  if (isBold && isItalic) return pdfFonts.boldItalicFont;
+  if (isBold) return pdfFonts.boldFont;
+  if (isItalic) return pdfFonts.italicFont;
 
   return pdfFonts.regularFont;
 }
@@ -94,14 +82,25 @@ function getColor(value = "#111827") {
   );
 }
 
-function getOpacity(style = {}, element = {}) {
-  const value = Number(
-    style.opacity ?? element.opacity ?? 1
-  );
+function getOcrBackgroundColor(word) {
+  const color = word.backgroundColor;
 
-  if (!Number.isFinite(value)) {
-    return 1;
+  if (
+    typeof color === "string" &&
+    /^#[0-9a-fA-F]{6}$/.test(color)
+  ) {
+    return getColor(color);
   }
+
+  // Fallback for OCR results created before background
+  // color sampling was added.
+  return rgb(1, 1, 1);
+}
+
+function getOpacity(style = {}, element = {}) {
+  const value = Number(style.opacity ?? element.opacity ?? 1);
+
+  if (!Number.isFinite(value)) return 1;
 
   return Math.max(0, Math.min(1, value));
 }
@@ -143,7 +142,6 @@ function getTextBox(text) {
     fontSize,
   };
 }
-
 function coverText(page, box) {
   page.drawRectangle({
     x: box.x - 1,
@@ -153,11 +151,52 @@ function coverText(page, box) {
     color: rgb(1, 1, 1),
     borderWidth: 0,
   });
+
+}
+
+// --------------------------------------------------
+// OCR coordinates to PDF coordinates
+// OCR x/y start at top-left.
+// PDF x/y start at bottom-left.
+// --------------------------------------------------
+
+function getOcrPdfBox(page, word) {
+  const sourceWidth = Number(word.sourceWidth);
+  const sourceHeight = Number(word.sourceHeight);
+
+  if (
+    !sourceWidth ||
+    !sourceHeight ||
+    sourceWidth <= 0 ||
+    sourceHeight <= 0
+  ) {
+    return null;
+  }
+
+  const scaleX = page.getWidth() / sourceWidth;
+  const scaleY = page.getHeight() / sourceHeight;
+
+  const x = Number(word.x) * scaleX;
+  const y =
+    page.getHeight() -
+    (Number(word.y) + Number(word.height)) * scaleY;
+
+  const width = Number(word.width) * scaleX;
+  const height = Number(word.height) * scaleY;
+
+  if (
+    ![x, y, width, height].every(Number.isFinite) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return null;
+  }
+
+  return { x, y, width, height };
 }
 
 // --------------------------------------------------
 // Editor coordinates to PDF coordinates
-// Assumes editor x/y/width/height use PDF points.
 // --------------------------------------------------
 
 function getPdfPosition(page, element) {
@@ -189,12 +228,7 @@ function drawEditorElement(page, element, pdfFonts) {
   const box = getPdfPosition(page, element);
   const opacity = getOpacity(style, element);
 
-  if (
-    box.width <= 0 ||
-    box.height <= 0
-  ) {
-    return;
-  }
+  if (box.width <= 0 || box.height <= 0) return;
 
   // Highlight
   if (type === "highlight") {
@@ -209,26 +243,18 @@ function drawEditorElement(page, element, pdfFonts) {
       opacity,
       borderWidth: 0,
     });
-
     return;
   }
 
   // Underline
   if (type === "underline") {
     page.drawLine({
-      start: {
-        x: box.x,
-        y: box.y,
-      },
-      end: {
-        x: box.x + box.width,
-        y: box.y,
-      },
+      start: { x: box.x, y: box.y },
+      end: { x: box.x + box.width, y: box.y },
       thickness: Number(style.strokeWidth) || 2,
       color: getColor(style.color || "#111827"),
       opacity,
     });
-
     return;
   }
 
@@ -237,19 +263,12 @@ function drawEditorElement(page, element, pdfFonts) {
     const middleY = box.y + box.height / 2;
 
     page.drawLine({
-      start: {
-        x: box.x,
-        y: middleY,
-      },
-      end: {
-        x: box.x + box.width,
-        y: middleY,
-      },
+      start: { x: box.x, y: middleY },
+      end: { x: box.x + box.width, y: middleY },
       thickness: Number(style.strokeWidth) || 2,
       color: getColor(style.color || "#111827"),
       opacity,
     });
-
     return;
   }
 
@@ -295,13 +314,26 @@ function drawEditorElement(page, element, pdfFonts) {
       y: box.y,
       width: box.width,
       height: box.height,
-      color: getColor(
-        style.backgroundColor || "#000000"
-      ),
+      color: getColor(style.backgroundColor || "#000000"),
       opacity,
       borderWidth: 0,
     });
-
+    return;
+  }
+  
+  // Manual eraser
+  if (type === "erase") {
+    page.drawRectangle({
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      color: getColor(
+        style.backgroundColor || "#FFFFFF"
+      ),
+      opacity: 1,
+      borderWidth: 0,
+    });
     return;
   }
 
@@ -338,7 +370,6 @@ function drawEditorElement(page, element, pdfFonts) {
     const content = String(element.text ?? "");
     const font = getEditorFont(pdfFonts, style);
 
-    // Draw text background
     const backgroundColor = style.backgroundColor;
 
     if (
@@ -357,43 +388,29 @@ function drawEditorElement(page, element, pdfFonts) {
       });
     }
 
-    // Calculate horizontal alignment
-    const textWidth = font.widthOfTextAtSize(
-      content,
-      fontSize
-    );
+    const textWidth = font.widthOfTextAtSize(content, fontSize);
 
     let textX = box.x;
 
     if (style.align === "center") {
-      textX += Math.max(
-        0,
-        (box.width - textWidth) / 2
-      );
+      textX += Math.max(0, (box.width - textWidth) / 2);
     } else if (style.align === "right") {
-      textX += Math.max(
-        0,
-        box.width - textWidth
-      );
+      textX += Math.max(0, box.width - textWidth);
     }
 
-    // Calculate baseline from the element box
-  const textY =
-  box.y + box.height - fontSize - 8;
+    const textY = box.y + box.height - fontSize - 8;
 
-page.drawText(content, {
-  x: textX + 8,
-  y: textY,
-  size: fontSize,
-  font,
-  color: getColor(style.color || "#111827"),
-  maxWidth: Math.max(1, box.width - 16),
-  opacity,
-});
- if (
-      style.textDecoration === "underline" &&
-      content.length > 0
-    ) {
+    page.drawText(content, {
+      x: textX + 8,
+      y: textY,
+      size: fontSize,
+      font,
+      color: getColor(style.color || "#111827"),
+      maxWidth: Math.max(1, box.width - 16),
+      opacity,
+    });
+
+    if (style.textDecoration === "underline" && content.length > 0) {
       const underlineX = textX + 8;
       const underlineWidth = Math.min(
         textWidth,
@@ -402,10 +419,7 @@ page.drawText(content, {
 
       if (underlineWidth > 0) {
         page.drawLine({
-          start: {
-            x: underlineX,
-            y: textY - 2,
-          },
+          start: { x: underlineX, y: textY - 2 },
           end: {
             x: underlineX + underlineWidth,
             y: textY - 2,
@@ -416,14 +430,12 @@ page.drawText(content, {
         });
       }
     }
-
-    return;
   }
 }
 
-
-
-
+// --------------------------------------------------
+// Draw images
+// --------------------------------------------------
 
 async function drawEditorImage(pdfDoc, page, element) {
   const src = element.src;
@@ -468,9 +480,7 @@ async function drawEditorImage(pdfDoc, page, element) {
   ) {
     embeddedImage = await pdfDoc.embedJpg(imageBytes);
   } else {
-    throw new Error(
-      "Unsupported image format. Please use PNG or JPG."
-    );
+    throw new Error("Unsupported image format. Please use PNG or JPG.");
   }
 
   const box = getPdfPosition(page, element);
@@ -496,13 +506,11 @@ async function drawEditorImage(pdfDoc, page, element) {
     throw new Error("Invalid image crop values.");
   }
 
-  // Convert crop percentages into a PDF clipping rectangle.
   const cropX = box.x + (box.width * left) / 100;
   const cropY = box.y + (box.height * bottom) / 100;
   const cropWidth = box.width * (1 - (left + right) / 100);
   const cropHeight = box.height * (1 - (top + bottom) / 100);
 
-  // Clip the image to the visible crop area.
   page.pushOperators(
     pushGraphicsState(),
     rectangle(cropX, cropY, cropWidth, cropHeight),
@@ -523,6 +531,7 @@ async function drawEditorImage(pdfDoc, page, element) {
     page.pushOperators(popGraphicsState());
   }
 }
+
 // --------------------------------------------------
 // Create edited PDF
 // --------------------------------------------------
@@ -532,6 +541,8 @@ export async function createEditedPdf({
   removedPdfTexts = [],
   editedTexts = [],
   elements = [],
+  editedOcrWords = [],
+  removedOcrWords = [],
 }) {
   if (!file) {
     throw new Error("Please open a PDF first.");
@@ -545,7 +556,6 @@ export async function createEditedPdf({
   // 1. Cover removed original PDF text
   for (const text of removedPdfTexts) {
     const page = pages[Number(text.pageNumber) - 1];
-
     if (!page) continue;
 
     const box = getTextBox(text);
@@ -564,7 +574,6 @@ export async function createEditedPdf({
   // 2. Cover and replace edited original PDF text
   for (const text of editedTexts) {
     const page = pages[Number(text.pageNumber) - 1];
-
     if (!page) continue;
 
     const box = getTextBox(text);
@@ -587,17 +596,104 @@ export async function createEditedPdf({
     const font = getEditorFont(pdfFonts, style);
     const replacement = String(text.text ?? "");
 
- page.drawText(replacement, {
+    page.drawText(replacement, {
+      x: box.x,
+      y: box.baselineY + box.fontSize * 0.2,
+      size: box.fontSize,
+      font,
+      color: getColor(style.color || "#111827"),
+      maxWidth: Math.max(1, box.width),
+    });
+  }
+
+  // 3. Apply OCR changes to scanned PDF pages.
+  const removedOcrIds = new Set(
+    removedOcrWords.map((word) => word.id)
+  );
+
+  // Cover deleted OCR words.
+  for (const word of removedOcrWords) {
+    const page = pages[Number(word.pageNumber) - 1];
+    if (!page) continue;
+
+    const box = getOcrPdfBox(page, word);
+    if (!box) {
+      console.warn("Skipped OCR deletion: invalid bounds", word.id);
+      continue;
+    }
+
+    page.drawRectangle({
+      x: Math.max(0, box.x - 1),
+      y: Math.max(0, box.y - 1),
+      width: Math.min(
+        box.width + 2,
+        page.getWidth() - Math.max(0, box.x - 1)
+      ),
+      height: box.height + 2,
+     color: getOcrBackgroundColor(word),
+      borderWidth: 0,
+    });
+  }
+
+  // Cover original words and draw replacements.
+  for (const word of editedOcrWords) {
+    if (removedOcrIds.has(word.id)) continue;
+
+    const page = pages[Number(word.pageNumber) - 1];
+    if (!page) continue;
+
+    const box = getOcrPdfBox(page, word);
+
+    if (!box) {
+      console.warn("Skipped OCR edit: invalid bounds", word.id);
+      continue;
+    }
+
+    page.drawRectangle({
+      x: Math.max(0, box.x - 1),
+      y: Math.max(0, box.y - 1),
+      width: Math.min(
+        box.width + 2,
+        page.getWidth() - Math.max(0, box.x - 1)
+      ),
+      height: box.height + 2,
+      color: getOcrBackgroundColor(word),
+      borderWidth: 0,
+    });
+
+
+const replacement = String(word.text ?? "").trim();
+
+if (!replacement) continue;
+
+const font = pdfFonts.regularFont;
+const baseFontSize = Math.max(5, box.height * 0.78);
+const availableWidth = Math.max(1, box.width);
+
+const measuredWidth = font.widthOfTextAtSize(
+  replacement,
+  baseFontSize
+);
+
+const fontSize =
+  measuredWidth > availableWidth
+    ? Math.max(
+        4,
+        baseFontSize * (availableWidth / measuredWidth)
+      )
+    : baseFontSize;
+
+page.drawText(replacement, {
   x: box.x,
-  y: box.baselineY + box.fontSize * 0.2,
-  size: box.fontSize,
+  y: box.y + Math.max(0, (box.height - fontSize) / 2),
+  size: fontSize,
   font,
-  color: getColor(style.color || "#111827"),
-  maxWidth: Math.max(1, box.width),
+  color: rgb(0, 0, 0),
+  maxWidth: availableWidth,
 });
   }
 
-  // 3. Draw newly created editor elements
+  // 4. Draw newly created editor elements.
   for (const element of elements) {
     const pageIndex = Number(element.pageNumber) - 1;
     const page = pages[pageIndex];
@@ -611,23 +707,20 @@ export async function createEditedPdf({
     }
 
     try {
-      
-if (element.type === "image") {
-  await drawEditorImage(pdfDoc, page, element);
-} else {
-  drawEditorElement(page, element, pdfFonts);
-}
-   
-} catch (error) {
-  console.error(
-    `Could not export element ${element.id}:`,
-    error
-  );
+      if (element.type === "image") {
+        await drawEditorImage(pdfDoc, page, element);
+      } else {
+        drawEditorElement(page, element, pdfFonts);
+      }
+    } catch (error) {
+      console.error(
+        `Could not export element ${element.id}:`,
+        error
+      );
 
-  if (element.type === "image") {
-    throw error;
-  }
-
+      if (element.type === "image") {
+        throw error;
+      }
     }
   }
 

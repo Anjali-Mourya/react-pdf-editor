@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Header from "../components/layout/Header";
 import LeftSidebar from "../components/layout/LeftSidebar";
 import RightToolbar from "../components/layout/RightToolbar";
@@ -9,7 +9,7 @@ import PropertiesPanel from "../components/panels/PropertiesPanel";
 import usePdf from "../hooks/usePdf";
 import useEditorStore from "../store/editorStore";
 import useKeyboardShortcuts from "../hooks/useKeyBoardShortcuts";
-
+import { mergePdfs } from "../services/pdf/mergePdfs";
 import { createTextElement, createImageElement, } from "../types/editorModals";
 
 import {
@@ -19,13 +19,17 @@ import {
 
 
 function PdfEditor() {
-  const {
-    pdf,
-    file,
-    loading,
-    error,
-    openPdf,
-  } = usePdf();
+const {
+  documents,
+  activeDocumentId,
+  pdf,
+  file,
+  loading,
+  error,
+  openPdf,
+  selectDocument,
+  removeDocument,
+} = usePdf();
 
   const {
     elements,
@@ -41,99 +45,139 @@ function PdfEditor() {
     addElement,
     updateElement,
     deleteElement,
-
+    copyElement,
+    pasteElement,
+    cutElement,
+    duplicateElement,
+    hasCopiedElement,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
     selectPdfText,
     editPdfText,
     removePdfText,
     clearSelection,
     ocrWords,
-selectedOcrWord,
-editedOcrWords,
-removedOcrWords,
-setRecognizedOcrWords,
-selectOcrWord,
-editOcrWord,
-removeOcrWord,
+    selectedOcrWord,
+    editedOcrWords,
+    removedOcrWords,
+    setRecognizedOcrWords,
+    selectOcrWord,
+    editOcrWord,
+    removeOcrWord,
+    resetEditor,
+    saveSession,
+    loadSession,
+    getSession,
   } = useEditorStore();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
+  const viewSettingsRef = useRef(new Map());
   const imageInputRef = useRef(null);
   const ocrActionRef = useRef(null);
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [eraserColor, setEraserColor] = useState("#FFFFFF");
+  const mergeInputRef = useRef(null);
+  const [mergeFiles, setMergeFiles] = useState([]);
+  const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState("");
+  const multiplePdfInputRef = useRef(null);
 
   const handleSelectOcrWord = (word) => {
-  if (word) {
-    setSelectedElementId(null);
-    selectPdfText(null);
-  }
+    if (word) {
+      setSelectedElementId(null);
+      selectPdfText(null);
+    }
 
-  selectOcrWord(word);
-};
-
-  // --------------------------------------------------
-  // SELECT EDITOR ELEMENT
-  // --------------------------------------------------
+    selectOcrWord(word);
+  };
 
   const handleSelectElement = (elementId) => {
-    // PDF text selection and editor element
-    // selection are mutually exclusive.
     selectPdfText(null);
-
+    selectOcrWord(null);
     setSelectedElementId(elementId);
+  };
+
+  const handleSelectPdfText = (text) => {
+    if (text) {
+      setSelectedElementId(null);
+      selectOcrWord(null);
+    }
+
+    selectPdfText(text);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedElementId(null);
+    selectPdfText(null);
+    selectOcrWord(null);
+
+    if (typeof clearSelection === "function") {
+      clearSelection();
+    }
+  };
+
+
+  const saveCurrentDocumentState = () => {
+    if (!activeDocumentId) return;
+
+    saveSession(activeDocumentId);
+
+    viewSettingsRef.current.set(activeDocumentId, {
+      currentPage,
+      scale,
+    });
+  };
+
+  const restoreDocumentView = (documentId) => {
+    const settings = viewSettingsRef.current.get(documentId);
+
+    setCurrentPage(settings?.currentPage ?? 1);
+    setScale(settings?.scale ?? 1.2);
   };
 
   // --------------------------------------------------
   // DOWNLOAD / EXPORT PDF
   // --------------------------------------------------
 
-  const handleDownloadPdf = async () => {
-    try {
-      if (!file) {
-        alert("Please open a PDF first.");
-        return;
-      }
-
-
-      const pdfBytes = await createEditedPdf({
-        file,
-        removedPdfTexts,
-        editedTexts,
-        elements,
-      });
-
-      const baseName = file.name.replace(
-        /\.pdf$/i,
-        "",
-      );
-
-      await downloadPdf(
-        pdfBytes,
-        `${baseName}-edited.pdf`,
-      );
-    } catch (exportError) {
-      console.error(
-        "PDF export failed:",
-        exportError,
-      );
-
-      alert(
-        "Unable to export the PDF.",
-      );
-    }
-  };
-
-  // --------------------------------------------------
-  // SELECT PDF TEXT
-  // --------------------------------------------------
-
-  const handleSelectPdfText = (text) => {
-    if (text) {
-      setSelectedElementId(null);
+const handleDownloadPdf = async () => {
+  try {
+    if (!file || !activeDocumentId) {
+      alert("Please open a PDF first.");
+      return;
     }
 
-    selectPdfText(text);
-  };
+    // Save the edits for the currently active PDF.
+    saveCurrentDocumentState();
+
+    // Retrieve only this PDF's editing session.
+    const session = getSession(activeDocumentId);
+
+    if (!session) {
+      throw new Error("Could not find the active PDF editing session.");
+    }
+
+    const pdfBytes = await createEditedPdf({
+      file,
+
+      elements: session.elements ?? [],
+      removedPdfTexts: session.removedPdfTexts ?? [],
+      editedTexts: session.editedTexts ?? [],
+
+      editedOcrWords: session.editedOcrWords ?? [],
+      removedOcrWords: session.removedOcrWords ?? [],
+    });
+
+    const baseName = file.name.replace(/\.pdf$/i, "");
+
+    await downloadPdf(pdfBytes, `${baseName}-edited.pdf`);
+  } catch (exportError) {
+    console.error("PDF export failed:", exportError);
+    alert("Unable to export the PDF. Check the browser console for details.");
+  }
+};
 
   // --------------------------------------------------
   // EDIT EXISTING PDF TEXT
@@ -147,20 +191,6 @@ removeOcrWord,
       textId,
       newText,
     );
-  };
-
-  // --------------------------------------------------
-  // CLEAR ALL SELECTION
-  // --------------------------------------------------
-
-  const handleClearSelection = () => {
-    setSelectedElementId(null);
-    selectPdfText(null);
-
-    // Only call this if your store exposes it.
-    if (typeof clearSelection === "function") {
-      clearSelection();
-    }
   };
 
   // --------------------------------------------------
@@ -184,17 +214,114 @@ removeOcrWord,
   // OPEN PDF
   // --------------------------------------------------
 
-  const handleFileSelect = async (
-    selectedFile,
-  ) => {
-    handleClearSelection();
 
-    await openPdf(selectedFile);
+  const handleFileSelect = async (selectedFile) => {
+    // Preserve the document that is currently being edited.
+    saveCurrentDocumentState();
 
-    setCurrentPage(1);
-    setScale(1.2);
+    const openedDocumentId = await openPdf(selectedFile);
+
+    if (!openedDocumentId) return;
+
+    // Restore this document's edits, or start a fresh session.
+    loadSession(openedDocumentId);
+    restoreDocumentView(openedDocumentId);
   };
 
+  const handleDocumentSelect = (documentId) => {
+    if (!documentId || documentId === activeDocumentId) return;
+
+    // Save the current PDF before switching.
+    saveCurrentDocumentState();
+
+    // Activate and restore the selected PDF.
+    selectDocument(documentId);
+    loadSession(documentId);
+    restoreDocumentView(documentId);
+  };
+
+
+
+const handleRemoveDocument = (documentId) => {
+  const documentToRemove = documents.find(
+    (document) => document.id === documentId
+  );
+
+  if (!documentToRemove) return;
+
+  const wasActive = documentId === activeDocumentId;
+
+  // Save the active PDF before removing it.
+  if (wasActive) {
+    saveCurrentDocumentState();
+  }
+
+  // Also remove this PDF from the merge selection.
+  setMergeFiles((previous) =>
+    previous.filter(
+      (item) =>
+        !(
+          item.name === documentToRemove.file.name &&
+          item.size === documentToRemove.file.size &&
+          item.lastModified === documentToRemove.file.lastModified
+        )
+    )
+  );
+
+  const remainingDocuments = documents.filter(
+    (document) => document.id !== documentId
+  );
+
+  removeDocument(documentId);
+
+  if (wasActive) {
+    const nextDocument = remainingDocuments[0];
+
+    if (nextDocument) {
+      loadSession(nextDocument.id);
+      restoreDocumentView(nextDocument.id);
+    } else {
+      resetEditor();
+      setCurrentPage(1);
+      setScale(1.2);
+    }
+  }
+};
+
+  const handleMultipleFilesSelect = async (input) => {
+    const selectedFiles = Array.isArray(input)
+      ? input
+      : Array.from(input.target.files ?? []);
+
+    if (selectedFiles.length === 0) return;
+
+    saveCurrentDocumentState();
+
+    for (const selectedFile of selectedFiles) {
+      const openedDocumentId = await openPdf(selectedFile);
+
+      if (!openedDocumentId) continue;
+
+      // Add the PDF to the merge list without duplicates.
+      setMergeFiles((previous) => {
+        const exists = previous.some(
+          (item) =>
+            item.name === selectedFile.name &&
+            item.size === selectedFile.size &&
+            item.lastModified === selectedFile.lastModified
+        );
+
+        return exists ? previous : [...previous, selectedFile];
+      });
+
+      loadSession(openedDocumentId);
+      restoreDocumentView(openedDocumentId);
+    }
+
+    if (!Array.isArray(input) && input.target) {
+      input.target.value = "";
+    }
+  };
   // --------------------------------------------------
   // REMOVE PDF TEXT
   // --------------------------------------------------
@@ -318,6 +445,124 @@ removeOcrWord,
     reader.readAsDataURL(imageFile);
     event.target.value = "";
   };
+  useEffect(() => {
+    const handleExternalPaste = (event) => {
+      const target = event.target;
+      const isTyping =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+
+      // Do not interrupt normal pasting into text fields.
+      if (isTyping) return;
+
+      const clipboardItems = Array.from(
+        event.clipboardData?.items ?? []
+      );
+
+      // Prefer an image when the clipboard contains one.
+      const imageItem = clipboardItems.find(
+        (item) => item.type.startsWith("image/")
+      );
+
+      if (imageItem) {
+        const imageFile = imageItem.getAsFile();
+        if (!imageFile) return;
+
+        event.preventDefault();
+
+        const reader = new FileReader();
+
+        reader.onload = () => {
+          const source = reader.result;
+          if (typeof source !== "string") return;
+
+          const image = new Image();
+
+          image.onload = () => {
+            try {
+              const canvas = document.createElement("canvas");
+              canvas.width = image.naturalWidth;
+              canvas.height = image.naturalHeight;
+
+              const context = canvas.getContext("2d");
+              if (!context) return;
+
+              context.drawImage(image, 0, 0);
+
+              const newImage = createImageElement({
+                id: crypto.randomUUID(),
+                pageNumber: currentPage,
+                src: canvas.toDataURL("image/png"),
+                x: 100,
+                y: 100,
+                width: 200,
+                height: 150,
+              });
+
+              addElement(newImage);
+              selectPdfText(null);
+              selectOcrWord(null);
+              setSelectedElementId(newImage.id);
+              setActiveTool("select");
+            } catch (error) {
+              console.error("Pasted image could not be processed:", error);
+            }
+          };
+
+          image.onerror = () => {
+            console.error("Could not load the pasted image.");
+          };
+
+          image.src = source;
+        };
+
+        reader.onerror = () => {
+          console.error("Could not read the pasted image.");
+        };
+
+        reader.readAsDataURL(imageFile);
+        return;
+      }
+
+      // Otherwise, paste plain text as a new editable text element.
+      const text = event.clipboardData?.getData("text/plain");
+
+      if (text?.trim()) {
+        event.preventDefault();
+
+        const newText = createTextElement({
+          id: crypto.randomUUID(),
+          pageNumber: currentPage,
+          text,
+          x: 100,
+          y: 100,
+        });
+
+        addElement(newText);
+        selectPdfText(null);
+        selectOcrWord(null);
+        setSelectedElementId(newText.id);
+        setActiveTool("select");
+      }
+
+
+    };
+
+    window.addEventListener("paste", handleExternalPaste);
+
+    return () => {
+      window.removeEventListener("paste", handleExternalPaste);
+    };
+  }, [
+    currentPage,
+    addElement,
+    selectPdfText,
+    selectOcrWord,
+    setSelectedElementId,
+    setActiveTool,
+  ]);
 
   // --------------------------------------------------
   // UPDATE EDITOR ELEMENT
@@ -342,14 +587,19 @@ removeOcrWord,
     }
   };
 
-  // --------------------------------------------------
-  // KEYBOARD SHORTCUTS
-  // --------------------------------------------------
 
   useKeyboardShortcuts({
     selectedElementId,
-    onDelete:
-      handleDeleteElement,
+    hasInternalClipboard: hasCopiedElement,
+
+    onDelete: handleDeleteElement,
+    onCopy: copyElement,
+    onPaste: () => pasteElement(currentPage),
+    onCut: cutElement,
+    onDuplicate: duplicateElement,
+
+    onUndo: undo,
+    onRedo: redo,
   });
 
   // --------------------------------------------------
@@ -404,30 +654,145 @@ removeOcrWord,
     }
   };
 
+
+  const handleMergeFileSelect = (event) => {
+    const selectedFiles = Array.from(event.target.files ?? []);
+
+    const validFiles = selectedFiles.filter((selectedFile) => {
+      const isPdf =
+        selectedFile.type === "application/pdf" ||
+        selectedFile.name.toLowerCase().endsWith(".pdf");
+
+      return isPdf;
+    });
+
+    if (validFiles.length !== selectedFiles.length) {
+      setMergeError("Some files were skipped because they are not PDFs.");
+    } else {
+      setMergeError("");
+    }
+
+    setMergeFiles((previous) => {
+      const combined = [...previous];
+
+      validFiles.forEach((newFile) => {
+        const alreadyAdded = combined.some(
+          (existingFile) =>
+            existingFile.name === newFile.name &&
+            existingFile.size === newFile.size &&
+            existingFile.lastModified === newFile.lastModified
+        );
+
+        if (!alreadyAdded) combined.push(newFile);
+      });
+
+      return combined;
+    });
+
+    // Allows selecting the same files again if needed.
+    event.target.value = "";
+  };
+
+  const handleRemoveMergeFile = (indexToRemove) => {
+    setMergeFiles((previous) =>
+      previous.filter((_, index) => index !== indexToRemove)
+    );
+  };
+
+
+
+
+  const handleMergePdfs = async () => {
+    if (mergeFiles.length < 2 || merging) return;
+
+    setMerging(true);
+    setMergeError("");
+
+    try {
+      saveCurrentDocumentState();
+
+      const editedFiles = [];
+
+      for (const mergeFile of mergeFiles) {
+        const document = documents.find(
+          (item) =>
+            item.file.name === mergeFile.name &&
+            item.file.size === mergeFile.size &&
+            item.file.lastModified === mergeFile.lastModified
+        );
+
+        if (!document) {
+          throw new Error(`Could not find ${mergeFile.name} in open PDFs.`);
+        }
+
+        const session = getSession(document.id);
+      
+
+        const editedPdfBytes = await createEditedPdf({
+          file: document.file,
+          elements: session?.elements ?? [],
+          removedPdfTexts: session?.removedPdfTexts ?? [],
+          editedTexts: session?.editedTexts ?? [],
+          editedOcrWords: session?.editedOcrWords ?? [],
+          removedOcrWords: session?.removedOcrWords ?? [],
+        });
+
+        editedFiles.push(
+          new File(
+            [editedPdfBytes],
+            `${mergeFile.name.replace(/\.pdf$/i, "")}-edited.pdf`,
+            { type: "application/pdf" }
+          )
+        );
+      }
+
+      const mergedBlob = await mergePdfs(editedFiles);
+
+      const mergedFile = new File(
+        [mergedBlob],
+        "merged-document.pdf",
+        { type: "application/pdf" }
+      );
+
+const openedDocumentId = await openPdf(mergedFile);
+
+if (typeof openedDocumentId !== "string") {
+  throw new Error("Unable to open the merged PDF.");
+}
+
+loadSession(openedDocumentId);
+restoreDocumentView(openedDocumentId);
+    } catch (error) {
+      console.error("Failed to merge edited PDFs:", error);
+      setMergeError(error.message || "Unable to merge the edited PDFs.");
+    } finally {
+      setMerging(false);
+    }
+  };
   // --------------------------------------------------
   // UI
   // --------------------------------------------------
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-gray-100">
+
       <input
-        ref={imageInputRef}
+        ref={multiplePdfInputRef}
         type="file"
-        accept="image/*"
+        accept="application/pdf,.pdf"
+        multiple
         className="hidden"
-        onChange={handleImageFileChange}
+        onChange={handleMultipleFilesSelect}
       />
 
       {/* HEADER */}
 
+
       <Header
-        onFileSelect={
-          handleFileSelect
-        }
+        onFileSelect={handleFileSelect}
+        onFilesSelect={handleMultipleFilesSelect}
         pdf={pdf}
-        onDownload={
-          handleDownloadPdf
-        }
+        onDownload={handleDownloadPdf}
         onRecognizeText={handleRecognizeText}
         ocrLoading={ocrLoading}
       />
@@ -437,14 +802,14 @@ removeOcrWord,
         {/* LEFT SIDEBAR */}
 
         <LeftSidebar
-          pdf={pdf}
-          currentPage={
-            currentPage
-          }
-          onPageSelect={
-            setCurrentPage
-          }
-        />
+  documents={documents}
+  activeDocumentId={activeDocumentId}
+  onDocumentSelect={handleDocumentSelect}
+  onRemoveDocument={handleRemoveDocument}
+  pdf={pdf}
+  currentPage={currentPage}
+  onPageSelect={setCurrentPage}
+/>
 
         {/* MAIN EDITOR */}
 
@@ -469,6 +834,42 @@ removeOcrWord,
             </div>
           )}
 
+
+          {/* MERGE MULTIPLE PDF FILES */}
+          <div className="border-b border-gray-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-800">
+                  Merge PDFs
+                </h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  Combine multiple PDF files, then edit them as one document.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+
+                <button
+                  type="button"
+                  onClick={handleMergePdfs}
+                  disabled={merging || mergeFiles.length < 2}
+                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {merging
+                    ? "Merging..."
+                    : `Merge ${mergeFiles.length} PDFs`}
+                </button>
+
+              </div>
+            </div>
+
+           
+            {mergeError && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {mergeError}
+              </p>
+            )}
+          </div>
           {/* EDITOR WORKSPACE */}
           <EditorWorkspace
             pdf={pdf}
@@ -492,13 +893,14 @@ removeOcrWord,
             ocrLoading={ocrLoading}
             setOcrLoading={setOcrLoading}
             ocrWords={ocrWords}
-selectedOcrWord={selectedOcrWord}
-editedOcrWords={editedOcrWords}
-removedOcrWords={removedOcrWords}
-onRecognizedOcrWords={setRecognizedOcrWords}
-onSelectOcrWord={handleSelectOcrWord}
-onEditOcrWord={editOcrWord}
-onRemoveOcrWord={removeOcrWord}
+            selectedOcrWord={selectedOcrWord}
+            editedOcrWords={editedOcrWords}
+            removedOcrWords={removedOcrWords}
+            onRecognizedOcrWords={setRecognizedOcrWords}
+            onSelectOcrWord={handleSelectOcrWord}
+            onEditOcrWord={editOcrWord}
+            onRemoveOcrWord={removeOcrWord}
+            eraserColor={eraserColor}
 
           />
           {/* BOTTOM TOOLBAR */}
@@ -527,6 +929,8 @@ onRemoveOcrWord={removeOcrWord}
             setActiveTool
           }
           onImageClick={handleImageToolClick}
+          eraserColor={eraserColor}
+          onEraserColorChange={setEraserColor}
         />
         {/* PROPERTIES PANEL */}
         <PropertiesPanel

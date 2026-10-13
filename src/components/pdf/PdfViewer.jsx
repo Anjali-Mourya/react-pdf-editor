@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PdfPage from "./PdfPage";
 import PdfTextLayer from "./PdfTextLayer";
 import { recognizePageText } from "../../services/pdf/ocrService";
@@ -32,15 +32,19 @@ function PdfViewer({
   const [ocrError, setOcrError] = useState("");
   const [editingWordId, setEditingWordId] = useState(null);
   const [editingValue, setEditingValue] = useState("");
+  const skipBlurSaveRef = useRef(false);
+  const [pageBackgroundCanvas, setPageBackgroundCanvas] =
+    useState(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    const loadPage = async () => {
+    async function loadPage() {
       setPage(null);
       setLocalOcrWords([]);
       setOcrError("");
       setEditingWordId(null);
+      setPageBackgroundCanvas(null);
 
       if (!pdf) return;
 
@@ -56,7 +60,7 @@ function PdfViewer({
           setPage(null);
         }
       }
-    };
+    }
 
     loadPage();
 
@@ -64,6 +68,55 @@ function PdfViewer({
       cancelled = true;
     };
   }, [pdf, currentPage]);
+
+  // Render a copy of the page for background color sampling.
+  useEffect(() => {
+    if (!page) return;
+
+    let cancelled = false;
+    let renderTask;
+
+    async function createBackgroundCanvas() {
+      try {
+        const viewport = page.getViewport({ scale: 2 });
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+
+        const context = canvas.getContext("2d");
+
+        if (!context) return;
+
+        renderTask = page.render({
+          canvasContext: context,
+          viewport,
+        });
+
+        await renderTask.promise;
+
+        if (!cancelled) {
+          setPageBackgroundCanvas(canvas);
+        }
+      } catch (error) {
+        if (!cancelled && error?.name !== "RenderingCancelledException") {
+          console.error("Unable to prepare background sampling:", error);
+        }
+      }
+    }
+
+    createBackgroundCanvas();
+
+    return () => {
+      cancelled = true;
+
+      try {
+        renderTask?.cancel();
+      } catch {
+        // Rendering may already have finished.
+      }
+    };
+  }, [page]);
 
   const handleRecognizeText = async () => {
     if (!page || ocrLoading) return;
@@ -96,7 +149,6 @@ function PdfViewer({
       await renderTask.promise;
 
       const words = await recognizePageText(canvas);
-      console.log("OCR recognized words:", words);
 
       const recognizedWords = words.map((word) => ({
         ...word,
@@ -106,9 +158,13 @@ function PdfViewer({
       }));
 
       setLocalOcrWords(recognizedWords);
-      onRecognizedOcrWords?.(recognizedWords);
+     onRecognizedOcrWords?.(
+  recognizedWords,
+  currentPage
+);
     } catch (error) {
       console.error("OCR failed:", error);
+
       setOcrError(
         error?.message || "Unable to recognize text on this page."
       );
@@ -138,16 +194,61 @@ function PdfViewer({
   const currentWords =
     savedOcrWords.length > 0 ? savedOcrWords : localOcrWords;
 
+  // Use the latest edited text immediately in the preview.
   const currentEditedWords = currentWords.map((word) => {
-    const edited = editedOcrWords.find((item) => item.id === word.id);
+    const edited = editedOcrWords.find(
+      (item) => item.id === word.id
+    );
+
     return edited ? { ...word, text: edited.text } : word;
   });
 
-  const visibleWords = currentEditedWords.filter(
-    (word) =>
-      word.pageNumber === currentPage &&
-      !removedOcrWords.some((removed) => removed.id === word.id)
-  );
+
+const pageWords = currentEditedWords.filter(
+  (word) => word.pageNumber === currentPage
+);
+
+const visibleWords = pageWords.filter(
+  (word) =>
+    !removedOcrWords.some((removed) => removed.id === word.id)
+);
+
+  // Sample the existing page background near the OCR word.
+  const getBackgroundColor = (word, factorX, factorY) => {
+    if (!pageBackgroundCanvas) return "#ffffff";
+
+    try {
+      const context = pageBackgroundCanvas.getContext("2d");
+
+      if (!context) return "#ffffff";
+
+      const sampleX = Math.round(
+        (word.x + word.width / 2) *
+          (pageBackgroundCanvas.width / word.sourceWidth)
+      );
+
+      const sampleY = Math.round(
+        (word.y + word.height / 2) *
+          (pageBackgroundCanvas.height / word.sourceHeight)
+      );
+
+      const x = Math.max(
+        0,
+        Math.min(pageBackgroundCanvas.width - 1, sampleX)
+      );
+
+      const y = Math.max(
+        0,
+        Math.min(pageBackgroundCanvas.height - 1, sampleY)
+      );
+
+      const pixel = context.getImageData(x, y, 1, 1).data;
+
+      return `rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`;
+    } catch {
+      return "#ffffff";
+    }
+  };
 
   const startEditing = (word) => {
     onSelectOcrWord?.(word);
@@ -155,14 +256,22 @@ function PdfViewer({
     setEditingValue(word.text);
   };
 
-  const saveEditing = () => {
-    if (editingWordId && editingValue.trim()) {
-      onEditOcrWord?.(editingWordId, editingValue.trim());
-    }
+ const saveEditing = () => {
+  if (skipBlurSaveRef.current) {
+    skipBlurSaveRef.current = false;
+    return;
+  }
 
-    setEditingWordId(null);
-    setEditingValue("");
-  };
+  if (editingWordId && editingValue.trim()) {
+    onEditOcrWord?.(
+      editingWordId,
+      editingValue.trim()
+    );
+  }
+
+  setEditingWordId(null);
+  setEditingValue("");
+};
 
   return (
     <div className="flex flex-col items-start gap-2">
@@ -193,54 +302,69 @@ function PdfViewer({
         )}
 
         {visibleWords.length > 0 && (
-         <div
-  className="absolute inset-0 z-60"
-  style={{
-    width: displayViewport.width,
-    height: displayViewport.height,
-    pointerEvents: "none",
-  }}
->
+          <div
+            className="absolute inset-0 z-60"
+            style={{
+              width: displayViewport.width,
+              height: displayViewport.height,
+              pointerEvents: "none",
+            }}
+          >
             {visibleWords.map((word) => {
               const factorX =
                 displayViewport.width / word.sourceWidth;
+
               const factorY =
                 displayViewport.height / word.sourceHeight;
 
-              const isSelected = selectedOcrWord?.id === word.id;
+              const isSelected =
+                selectedOcrWord?.id === word.id;
+
               const isEditing = editingWordId === word.id;
+
+              const isEdited = editedOcrWords.some(
+                (item) => item.id === word.id
+              );
+const isRemoved = removedOcrWords.some(
+  (item) => item.id === word.id
+);const backgroundColor =
+  isEdited || isRemoved
+    ? getBackgroundColor(word, factorX, factorY)
+    : "transparent";
 
               return (
                 <div
                   key={word.id}
                   className={`absolute overflow-visible ${
-  isSelected
-    ? "border-2 border-blue-500 bg-blue-200/20"
-    : "border border-transparent bg-transparent"
-
+                    isSelected
+                      ? "border-2 border-blue-500"
+                      : "border border-transparent"
                   }`}
-               style={{
-  left: word.x * factorX,
-  top: word.y * factorY,
-  width: Math.max(word.width * factorX, 4),
-  height: Math.max(word.height * factorY, 8),
-  pointerEvents: "auto",
-  cursor: "text",
-}}
-                  title={`${word.text} (${Math.round(word.confidence)}% confidence)`}
-                onClick={(event) => {
-  event.preventDefault();
-  event.stopPropagation();
-  onSelectOcrWord?.(word);
-}}
-onDoubleClick={(event) => {
-  event.preventDefault();
-  event.stopPropagation();
-  startEditing(word);
-}}
-
+                  style={{
+                    left: word.x * factorX,
+                    top: word.y * factorY,
+                    width: Math.max(word.width * factorX, 4),
+                    height: Math.max(word.height * factorY, 8),
+                    pointerEvents: "auto",
+                    cursor: "text",
+                    backgroundColor,
+                    
+                  }}
+                  title={`${word.text} (${Math.round(
+                    word.confidence
+                  )}% confidence)`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onSelectOcrWord?.(word);
+                  }}
+                  onDoubleClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    startEditing(word);
+                  }}
                 >
-                  {isEditing ? (
+                 {isRemoved ? null : isEditing ? (
                     <input
                       autoFocus
                       value={editingValue}
@@ -249,20 +373,42 @@ onDoubleClick={(event) => {
                       }
                       onBlur={saveEditing}
                       onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          saveEditing();
-                        }
+  if (event.key === "Enter") {
+    event.preventDefault();
+    event.currentTarget.blur();
+  }
 
-                        if (event.key === "Escape") {
-                          setEditingWordId(null);
-                        }
-                      }}
+  if (event.key === "Escape") {
+    event.preventDefault();
+    skipBlurSaveRef.current = true;
+    setEditingWordId(null);
+    setEditingValue("");
+  }
+}}
                       className="absolute left-0 top-0 z-50 min-w-20 border border-blue-500 bg-white px-1 text-sm text-gray-900 shadow"
                       style={{
-                        minHeight: Math.max(word.height * factorY, 22),
+                        width: Math.max(word.width * factorX, 40),
+                        minHeight: Math.max(
+                          word.height * factorY,
+                          22
+                        ),
                       }}
                     />
+                  ) : isEdited ? (
+                    <span
+                      className="absolute inset-0 flex items-center overflow-visible whitespace-nowrap text-black"
+                      style={{
+                       fontSize: Math.max(
+  6,
+  word.height * factorY * 0.68
+),
+                        lineHeight: 1,
+                        backgroundColor: "transparent",
+                        zIndex: isSelected ? 1000 : 1,
+                      }}
+                    >
+                      {word.text}
+                    </span>
                   ) : (
                     <span className="invisible select-none">
                       {word.text}

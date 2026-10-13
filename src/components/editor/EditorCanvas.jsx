@@ -29,6 +29,7 @@ function EditorCanvas({
   selectedPdfText,
   onSelectPdfText,
   onRemovePdfText,
+    eraserColor = "#FFFFFF",
   children,
 }) {
   const [editingTextId, setEditingTextId] =
@@ -65,59 +66,49 @@ function EditorCanvas({
   // ANNOTATION START
   // --------------------------------------------------
 
-  const handleAnnotationPointerDown = (
-    event,
-  ) => {
-    if (
-      activeTool !== "highlight"
-    ) {
-      return false;
-    }
+ const handleAnnotationPointerDown = (event) => {
+  if (
+    activeTool !== "highlight" &&
+    activeTool !== "erase"
+  ) {
+    return false;
+  }
 
-    /*
-     * Do not start a highlight when clicking
-     * an existing editor element.
-     */
-    if (
-      event.target.closest(
-        "[data-editor-element='true']",
-      )
-    ) {
-      return false;
-    }
+  // Don't draw over an existing editor element.
+  if (
+    event.target.closest(
+      "[data-editor-element='true']"
+    )
+  ) {
+    return false;
+  }
 
-    event.preventDefault();
-    event.stopPropagation();
+  event.preventDefault();
+  event.stopPropagation();
 
-    const canvas =
-      canvasRef.current;
+  const canvas = canvasRef.current;
+  if (!canvas) return false;
 
-    if (!canvas) {
-      return false;
-    }
+  const rect = canvas.getBoundingClientRect();
 
-    const rect =
-      canvas.getBoundingClientRect();
+  const start = screenToEditor({
+    clientX: event.clientX,
+    clientY: event.clientY,
+    rect,
+    scale,
+  });
 
-    const start =
-      screenToEditor({
-        clientX: event.clientX,
-        clientY: event.clientY,
-        rect,
-        scale,
-      });
+  setInteraction({
+    type: "create-annotation",
+    annotationType: activeTool,
+    startX: start.x,
+    startY: start.y,
+    currentX: start.x,
+    currentY: start.y,
+  });
 
-    setInteraction({
-      type: "create-annotation",
-      annotationType: "highlight",
-      startX: start.x,
-      startY: start.y,
-      currentX: start.x,
-      currentY: start.y,
-    });
-
-    return true;
-  };
+  return true;
+};
 
   // --------------------------------------------------
   // ELEMENT POINTER DOWN
@@ -256,15 +247,17 @@ function EditorCanvas({
 
     selectElement(element);
 
-    const centerX =
-      (element.x +
-        element.width / 2) *
-      scale;
+   const rect = canvasRef.current?.getBoundingClientRect();
 
-    const centerY =
-      (element.y +
-        element.height / 2) *
-      scale;
+if (!rect) return;
+
+const centerX =
+  rect.left +
+  (element.x + element.width / 2) * scale;
+
+const centerY =
+  rect.top +
+  (element.y + element.height / 2) * scale;
 
     const startAngle =
       Math.atan2(
@@ -568,86 +561,66 @@ function EditorCanvas({
     // POINTER UP
     // ------------------------------------------------
 
-    const handlePointerUp = () => {
-      if (
-        interaction.type ===
-        "create-annotation"
-      ) {
-        const startX =
-          interaction.startX;
+    
+const handlePointerUp = () => {
+  if (interaction.type === "create-annotation") {
+    const x = Math.min(
+      interaction.startX,
+      interaction.currentX
+    );
+    const y = Math.min(
+      interaction.startY,
+      interaction.currentY
+    );
+    const width = Math.abs(
+      interaction.currentX - interaction.startX
+    );
+    const height = Math.abs(
+      interaction.currentY - interaction.startY
+    );
 
-        const startY =
-          interaction.startY;
+    if (width >= 5 && height >= 5) {
+      const id =
+        typeof crypto !== "undefined" &&
+        crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random()}`;
 
-        const currentX =
-          interaction.currentX;
-
-        const currentY =
-          interaction.currentY;
-
-        const x = Math.min(
-          startX,
-          currentX,
+      if (interaction.annotationType === "highlight") {
+        onAddElement?.(
+          createHighlightElement({
+            id,
+            pageNumber: currentPage,
+            x,
+            y,
+            width,
+            height,
+            color: "#FFFF00",
+            opacity: 0.4,
+          })
         );
-
-        const y = Math.min(
-          startY,
-          currentY,
-        );
-
-        const width =
-          Math.abs(
-            currentX - startX,
-          );
-
-        const height =
-          Math.abs(
-            currentY - startY,
-          );
-
-        /*
-         * Ignore extremely small clicks.
-         */
-        if (
-          width >= 5 &&
-          height >= 5 &&
-          typeof onAddElement ===
-            "function"
-        ) {
-          const highlight =
-            createHighlightElement({
-              id:
-                typeof crypto !==
-                  "undefined" &&
-                crypto.randomUUID
-                  ? crypto.randomUUID()
-                  : `${Date.now()}-${Math.random()}`,
-
-              pageNumber:
-                currentPage,
-
-              x,
-              y,
-              width,
-              height,
-
-              color:
-                "#FFFF00",
-
-              opacity:
-                0.4,
-            });
-
-          onAddElement(
-            highlight,
-          );
-        }
+      } else if (interaction.annotationType === "erase") {
+        onAddElement?.({
+          id,
+          type: "erase",
+          pageNumber: currentPage,
+          x,
+          y,
+          width,
+          height,
+          rotation: 0,
+          style: {
+            backgroundColor: eraserColor,
+            opacity: 1,
+          },
+        });
       }
+    }
+  }
 
-      setInteraction(null);
-
-      dragStartedRef.current = false;
-    };
+  setInteraction(null);
+  dragStartedRef.current = false;
+};
 
     window.addEventListener(
       "pointermove",
@@ -676,6 +649,7 @@ function EditorCanvas({
     currentPage,
     onUpdateElement,
     onAddElement,
+      eraserColor,
   ]);
 
   // --------------------------------------------------
@@ -751,7 +725,19 @@ function EditorCanvas({
     // ----------------------------------------------
     // TEXT
     // ----------------------------------------------
-
+if (element.type === "erase") {
+  return (
+    <div
+      className="h-full w-full"
+      style={{
+        backgroundColor:
+          element.style?.backgroundColor ??
+          "#FFFFFF",
+        opacity: 1,
+      }}
+    />
+  );
+}
     if (element.type === "text") {
       return (
         <>
@@ -1197,15 +1183,27 @@ function EditorCanvas({
             top: y * scale,
             width: width * scale,
             height: height * scale,
-            backgroundColor:
-              "#FFFF00",
-            opacity: 0.4,
-            border:
-              "1px dashed rgba(234, 179, 8, 0.8)",
+           
+backgroundColor:
+  interaction.annotationType === "erase"
+    ? eraserColor
+    : "#FFFF00",
+
+opacity:
+  interaction.annotationType === "erase"
+    ? 1
+    : 0.4,
+
+border:
+  interaction.annotationType === "erase"
+    ? "1px dashed #64748b"
+    : "1px dashed rgba(234, 179, 8, 0.8)",
           }}
         />
       );
     };
+
+    
 
   // --------------------------------------------------
   // RENDER
@@ -1215,13 +1213,14 @@ function EditorCanvas({
     <div
       ref={canvasRef}
       data-editor-canvas="true"
-      className={`relative inline-block ${
-        activeTool === "text"
-          ? "cursor-text"
-          : activeTool === "highlight"
-            ? "cursor-crosshair"
-            : ""
-      }`}
+     className={`relative inline-block ${
+  activeTool === "text"
+    ? "cursor-text"
+    : activeTool === "highlight" ||
+        activeTool === "erase"
+      ? "cursor-crosshair"
+      : ""
+}`}
       onPointerDown={
         handleAnnotationPointerDown
       }
