@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import PdfPage from "./PdfPage";
 import PdfTextLayer from "./PdfTextLayer";

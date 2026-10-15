@@ -21,21 +21,21 @@ function EditorWorkspace({
   onAddElement,
   onUpdateElement,
   onEditPdfText,
-   ocrActionRef,
-   ocrWords,
-selectedOcrWord,
-editedOcrWords,
-removedOcrWords,
-onRecognizedOcrWords,
-onSelectOcrWord,
-onEditOcrWord,
-onRemoveOcrWord,
-eraserColor = "#FFFFFF",
+  ocrActionRef,
+  ocrWords,
+  selectedOcrWord,
+  editedOcrWords,
+  removedOcrWords,
+  onRecognizedOcrWords,
+  onSelectOcrWord,
+  onEditOcrWord,
+  onRemoveOcrWord,
+  eraserColor = "#FFFFFF",
 }) {
   const [pageSize, setPageSize] =
     useState(null);
 
-    
+
 
   // --------------------------------------------------
   // WORKSPACE BACKGROUND CLICK
@@ -59,9 +59,9 @@ eraserColor = "#FFFFFF",
       return;
     }
 
-onSelectElement(null);
-onSelectPdfText(null);
-onSelectOcrWord(null);
+    onSelectElement(null);
+    onSelectPdfText(null);
+    onSelectOcrWord(null);
   };
 
   // --------------------------------------------------
@@ -110,36 +110,36 @@ onSelectOcrWord(null);
         // --------------------------------------------------
 
         <EditorCanvas
-  elements={elements.filter(
-    (element) =>
-      element.pageNumber ===
-      currentPage,
-  )}
-  currentPage={currentPage}
-  onAddElement={onAddElement}
-  selectedElementId={
-    selectedElementId
-  }
-  activeTool={activeTool}
-  scale={scale}
-  pageSize={pageSize}
-  onSelect={onSelectElement}
-  onDelete={onDeleteElement}
-  onAddText={onAddText}
-  onUpdateElement={
-    onUpdateElement
-  }
-  selectedPdfText={
-    selectedPdfText
-  }
-  onSelectPdfText={
-    onSelectPdfText
-  }
-  onRemovePdfText={
-    onRemovePdfText
-  }
-  eraserColor={eraserColor}
->
+          elements={elements.filter(
+            (element) =>
+              element.pageNumber ===
+              currentPage,
+          )}
+          currentPage={currentPage}
+          onAddElement={onAddElement}
+          selectedElementId={
+            selectedElementId
+          }
+          activeTool={activeTool}
+          scale={scale}
+          pageSize={pageSize}
+          onSelect={onSelectElement}
+          onDelete={onDeleteElement}
+          onAddText={onAddText}
+          onUpdateElement={
+            onUpdateElement
+          }
+          selectedPdfText={
+            selectedPdfText
+          }
+          onSelectPdfText={
+            onSelectPdfText
+          }
+          onRemovePdfText={
+            onRemovePdfText
+          }
+          eraserColor={eraserColor}
+        >
           <PdfViewer
             pdf={pdf}
             currentPage={
@@ -169,13 +169,13 @@ onSelectOcrWord(null);
               handlePageSizeChange
             }
             ocrWords={ocrWords}
-selectedOcrWord={selectedOcrWord}
-editedOcrWords={editedOcrWords}
-removedOcrWords={removedOcrWords}
-onRecognizedOcrWords={onRecognizedOcrWords}
-onSelectOcrWord={onSelectOcrWord}
-onEditOcrWord={onEditOcrWord}
-onRemoveOcrWord={onRemoveOcrWord}
+            selectedOcrWord={selectedOcrWord}
+            editedOcrWords={editedOcrWords}
+            removedOcrWords={removedOcrWords}
+            onRecognizedOcrWords={onRecognizedOcrWords}
+            onSelectOcrWord={onSelectOcrWord}
+            onEditOcrWord={onEditOcrWord}
+            onRemoveOcrWord={onRemoveOcrWord}
           />
         </EditorCanvas>
       )}
