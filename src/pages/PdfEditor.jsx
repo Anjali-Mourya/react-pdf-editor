@@ -785,6 +785,14 @@ restoreDocumentView(openedDocumentId);
         onChange={handleMultipleFilesSelect}
       />
 
+<input
+  ref={imageInputRef}
+  type="file"
+  accept="image/*"
+  className="hidden"
+  onChange={handleImageFileChange}
+/>
+
       {/* HEADER */}
 
 

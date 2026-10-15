@@ -1,9 +1,7 @@
 
 import { useRef } from "react";
-import PdfUploader from "../pdf/PdfUploader";
 
 function Header({
-  onFileSelect,
   onFilesSelect,
   pdf,
   onDownload,
