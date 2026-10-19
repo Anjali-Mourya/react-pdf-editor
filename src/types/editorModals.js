@@ -294,3 +294,49 @@ export const createRedactElement = ({
     color,
   },
 });
+
+
+export const createTableElement = ({
+  id,
+  pageNumber,
+  x = 100,
+  y = 100,
+  rows = 3,
+  columns = 3,
+  width = 360,
+  height = 150,
+}) => {
+  const rowCount = Math.max(1, Math.min(50, rows));
+  const columnCount = Math.max(1, Math.min(20, columns));
+
+  return {
+    id,
+    type: "table",
+    pageNumber,
+    x,
+    y,
+    width,
+    height,
+    rotation: 0,
+
+    rows: Array.from({ length: rowCount }, (_, rowIndex) =>
+      Array.from({ length: columnCount }, (_, columnIndex) => ({
+        text: `Row ${rowIndex + 1}, Col ${columnIndex + 1}`,
+      }))
+    ),
+
+    columnWidths: Array(columnCount).fill(width / columnCount),
+    rowHeights: Array(rowCount).fill(height / rowCount),
+
+    style: {
+      borderColor: "#374151",
+      borderWidth: 1,
+      color: "#111827",
+      backgroundColor: "#FFFFFF",
+      fontSize: 14,
+      fontFamily: "Arial",
+      textAlign: "left",
+      cellPadding: 6,
+    },
+  };
+};

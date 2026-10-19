@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Header from "../components/layout/Header";
 import LeftSidebar from "../components/layout/LeftSidebar";
 import RightToolbar from "../components/layout/RightToolbar";
@@ -10,8 +10,9 @@ import usePdf from "../hooks/usePdf";
 import useEditorStore from "../store/editorStore";
 import useKeyboardShortcuts from "../hooks/useKeyBoardShortcuts";
 import { mergePdfs } from "../services/pdf/mergePdfs";
-import { createTextElement, createImageElement, } from "../types/editorModals";
-
+import { createTextElement, createImageElement,createSignatureElement, } from "../types/editorModals";
+import SignaturePad from "../components/editor/SignaturePad";
+import {saveSignature,getSavedSignatures,deleteSavedSignature,} from "../storage/signatureStorage";
 import {
   createEditedPdf,
   downloadPdf,
@@ -19,17 +20,17 @@ import {
 
 
 function PdfEditor() {
-const {
-  documents,
-  activeDocumentId,
-  pdf,
-  file,
-  loading,
-  error,
-  openPdf,
-  selectDocument,
-  removeDocument,
-} = usePdf();
+  const {
+    documents,
+    activeDocumentId,
+    pdf,
+    file,
+    loading,
+    error,
+    openPdf,
+    selectDocument,
+    removeDocument,
+  } = usePdf();
 
   const {
     elements,
@@ -74,8 +75,10 @@ const {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
+  const [pendingSignatureSrc, setPendingSignatureSrc] =useState(null);
   const viewSettingsRef = useRef(new Map());
   const imageInputRef = useRef(null);
+  const signatureInputRef = useRef(null);
   const ocrActionRef = useRef(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [eraserColor, setEraserColor] = useState("#FFFFFF");
@@ -84,6 +87,11 @@ const {
   const [merging, setMerging] = useState(false);
   const [mergeError, setMergeError] = useState("");
   const multiplePdfInputRef = useRef(null);
+  const [showSignatureOptions, setShowSignatureOptions] = useState(false);
+const [showSignaturePad, setShowSignaturePad] = useState(false);
+const [savedSignatures, setSavedSignatures] = useState([]);
+const [signatureStorageLoading, setSignatureStorageLoading] = useState(false);
+const [signatureStorageError, setSignatureStorageError] = useState("");
 
   const handleSelectOcrWord = (word) => {
     if (word) {
@@ -142,42 +150,42 @@ const {
   // DOWNLOAD / EXPORT PDF
   // --------------------------------------------------
 
-const handleDownloadPdf = async () => {
-  try {
-    if (!file || !activeDocumentId) {
-      alert("Please open a PDF first.");
-      return;
+  const handleDownloadPdf = async () => {
+    try {
+      if (!file || !activeDocumentId) {
+        alert("Please open a PDF first.");
+        return;
+      }
+
+      // Save the edits for the currently active PDF.
+      saveCurrentDocumentState();
+
+      // Retrieve only this PDF's editing session.
+      const session = getSession(activeDocumentId);
+
+      if (!session) {
+        throw new Error("Could not find the active PDF editing session.");
+      }
+
+      const pdfBytes = await createEditedPdf({
+        file,
+
+        elements: session.elements ?? [],
+        removedPdfTexts: session.removedPdfTexts ?? [],
+        editedTexts: session.editedTexts ?? [],
+
+        editedOcrWords: session.editedOcrWords ?? [],
+        removedOcrWords: session.removedOcrWords ?? [],
+      });
+
+      const baseName = file.name.replace(/\.pdf$/i, "");
+
+      await downloadPdf(pdfBytes, `${baseName}-edited.pdf`);
+    } catch (exportError) {
+      console.error("PDF export failed:", exportError);
+      alert("Unable to export the PDF. Check the browser console for details.");
     }
-
-    // Save the edits for the currently active PDF.
-    saveCurrentDocumentState();
-
-    // Retrieve only this PDF's editing session.
-    const session = getSession(activeDocumentId);
-
-    if (!session) {
-      throw new Error("Could not find the active PDF editing session.");
-    }
-
-    const pdfBytes = await createEditedPdf({
-      file,
-
-      elements: session.elements ?? [],
-      removedPdfTexts: session.removedPdfTexts ?? [],
-      editedTexts: session.editedTexts ?? [],
-
-      editedOcrWords: session.editedOcrWords ?? [],
-      removedOcrWords: session.removedOcrWords ?? [],
-    });
-
-    const baseName = file.name.replace(/\.pdf$/i, "");
-
-    await downloadPdf(pdfBytes, `${baseName}-edited.pdf`);
-  } catch (exportError) {
-    console.error("PDF export failed:", exportError);
-    alert("Unable to export the PDF. Check the browser console for details.");
-  }
-};
+  };
 
   // --------------------------------------------------
   // EDIT EXISTING PDF TEXT
@@ -242,51 +250,51 @@ const handleDownloadPdf = async () => {
 
 
 
-const handleRemoveDocument = (documentId) => {
-  const documentToRemove = documents.find(
-    (document) => document.id === documentId
-  );
+  const handleRemoveDocument = (documentId) => {
+    const documentToRemove = documents.find(
+      (document) => document.id === documentId
+    );
 
-  if (!documentToRemove) return;
+    if (!documentToRemove) return;
 
-  const wasActive = documentId === activeDocumentId;
+    const wasActive = documentId === activeDocumentId;
 
-  // Save the active PDF before removing it.
-  if (wasActive) {
-    saveCurrentDocumentState();
-  }
-
-  // Also remove this PDF from the merge selection.
-  setMergeFiles((previous) =>
-    previous.filter(
-      (item) =>
-        !(
-          item.name === documentToRemove.file.name &&
-          item.size === documentToRemove.file.size &&
-          item.lastModified === documentToRemove.file.lastModified
-        )
-    )
-  );
-
-  const remainingDocuments = documents.filter(
-    (document) => document.id !== documentId
-  );
-
-  removeDocument(documentId);
-
-  if (wasActive) {
-    const nextDocument = remainingDocuments[0];
-
-    if (nextDocument) {
-      loadSession(nextDocument.id);
-      restoreDocumentView(nextDocument.id);
-    } else {
-      resetEditor();
-      setCurrentPage(1);
-      setScale(1.2);
+    // Save the active PDF before removing it.
+    if (wasActive) {
+      saveCurrentDocumentState();
     }
-  }
-};
+
+    // Also remove this PDF from the merge selection.
+    setMergeFiles((previous) =>
+      previous.filter(
+        (item) =>
+          !(
+            item.name === documentToRemove.file.name &&
+            item.size === documentToRemove.file.size &&
+            item.lastModified === documentToRemove.file.lastModified
+          )
+      )
+    );
+
+    const remainingDocuments = documents.filter(
+      (document) => document.id !== documentId
+    );
+
+    removeDocument(documentId);
+
+    if (wasActive) {
+      const nextDocument = remainingDocuments[0];
+
+      if (nextDocument) {
+        loadSession(nextDocument.id);
+        restoreDocumentView(nextDocument.id);
+      } else {
+        resetEditor();
+        setCurrentPage(1);
+        setScale(1.2);
+      }
+    }
+  };
 
   const handleMultipleFilesSelect = async (input) => {
     const selectedFiles = Array.isArray(input)
@@ -360,6 +368,58 @@ const handleRemoveDocument = (documentId) => {
     setActiveTool("select");
   };
 
+    // --------------------------------------------------
+  // PLACE SIGNATURE
+  // --------------------------------------------------
+
+  const handlePlaceSignature = (x, y, src) => {
+    if (!src) return;
+
+    const signature = createSignatureElement({
+      id: crypto.randomUUID(),
+      pageNumber: currentPage,
+      src,
+      x,
+      y,
+      width: 200,
+      height: 80,
+    });
+
+    addElement(signature);
+    selectPdfText(null);
+    selectOcrWord(null);
+    setSelectedElementId(signature.id);
+    setPendingSignatureSrc(null);
+    setActiveTool("select");
+  };
+
+  // --------------------------------------------------
+  // PLACE TICK MARK
+  // --------------------------------------------------
+
+  const handlePlaceTick = (x, y) => {
+    const tick = {
+      id: crypto.randomUUID(),
+      type: "tick",
+      pageNumber: currentPage,
+      x,
+      y,
+      width: 40,
+      height: 40,
+      rotation: 0,
+      style: {
+  color: "#000000",
+  opacity: 1,
+  strokeWidth: 3,
+},
+    };
+
+    addElement(tick);
+    selectPdfText(null);
+    selectOcrWord(null);
+    setSelectedElementId(tick.id);
+    setActiveTool("select");
+  };
   // OPEN IMAGE FILE PICKER
   const handleImageToolClick = () => {
     if (!pdf) {
@@ -369,6 +429,151 @@ const handleRemoveDocument = (documentId) => {
 
     imageInputRef.current?.click();
   };
+const handleSignatureClick = () => {
+  if (!pdf) {
+    alert("Please open a PDF first.");
+    return;
+  }
+
+  setShowSignatureOptions(true);
+};
+
+const loadSavedSignatures = useCallback(async () => {
+  setSignatureStorageLoading(true);
+  setSignatureStorageError("");
+
+  try {
+    const signatures = await getSavedSignatures();
+    setSavedSignatures(signatures);
+  } catch (error) {
+    console.error("Could not load saved signatures:", error);
+    setSignatureStorageError("Could not load saved signatures.");
+  } finally {
+    setSignatureStorageLoading(false);
+  }
+}, []);
+
+useEffect(() => {
+  loadSavedSignatures();
+}, [loadSavedSignatures]);
+
+const handleSaveSignatureForReuse = async ({ name, dataUrl }) => {
+  try {
+    setSignatureStorageError("");
+
+    await saveSignature({ name, dataUrl });
+    await loadSavedSignatures();
+
+    // Return to the signature menu so the new signature
+    // can be selected for placement.
+    setShowSignaturePad(false);
+    setShowSignatureOptions(true);
+  } catch (error) {
+    console.error("Could not save signature:", error);
+    setSignatureStorageError(
+      error.message || "Could not save this signature."
+    );
+  }
+};
+
+const handleUseSavedSignature = (signature) => {
+  if (!signature?.dataUrl) return;
+
+  setPendingSignatureSrc(signature.dataUrl);
+  setShowSignatureOptions(false);
+  setActiveTool("signature-place");
+};
+
+const handleDeleteSavedSignature = async (signature) => {
+  const confirmed = window.confirm(
+    `Delete "${signature.name}" from your saved signatures?`
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setSignatureStorageError("");
+
+    await deleteSavedSignature(signature.id);
+    await loadSavedSignatures();
+  } catch (error) {
+    console.error("Could not delete saved signature:", error);
+    setSignatureStorageError(
+      error.message || "Could not delete this signature."
+    );
+  }
+};
+
+const handleDrawnSignature = (signatureSrc) => {
+  setPendingSignatureSrc(signatureSrc);
+  setActiveTool("signature-place");
+  setShowSignaturePad(false);
+};
+const handleSignatureFileChange = (event) => {
+  const signatureFile = event.target.files?.[0];
+
+  // Allow the same file to be selected again later.
+  event.target.value = "";
+
+  if (!signatureFile) return;
+
+  if (!signatureFile.type.startsWith("image/")) {
+    alert("Please select a valid signature image.");
+    return;
+  }
+
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    const source = reader.result;
+
+    if (typeof source !== "string") {
+      alert("Unable to read the signature image.");
+      return;
+    }
+
+    const image = new Image();
+
+    image.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+          alert("Unable to process the signature image.");
+          return;
+        }
+
+        context.drawImage(image, 0, 0);
+
+        // Convert to PNG so PDF export can use the image.
+        const signatureSrc = canvas.toDataURL("image/png");
+
+        setPendingSignatureSrc(signatureSrc);
+        setActiveTool("signature-place");
+
+      } catch (error) {
+        console.error("Signature conversion failed:", error);
+        alert("Unable to process the signature image.");
+      }
+    };
+
+    image.onerror = () => {
+      alert("Unable to load the signature image.");
+    };
+
+    image.src = source;
+  };
+
+  reader.onerror = () => {
+    alert("Unable to read the signature file.");
+  };
+
+  reader.readAsDataURL(signatureFile);
+};
 
   // ADD IMAGE TO CURRENT PDF PAGE
 
@@ -726,7 +931,7 @@ const handleRemoveDocument = (documentId) => {
         }
 
         const session = getSession(document.id);
-      
+
 
         const editedPdfBytes = await createEditedPdf({
           file: document.file,
@@ -754,14 +959,14 @@ const handleRemoveDocument = (documentId) => {
         { type: "application/pdf" }
       );
 
-const openedDocumentId = await openPdf(mergedFile);
+      const openedDocumentId = await openPdf(mergedFile);
 
-if (typeof openedDocumentId !== "string") {
-  throw new Error("Unable to open the merged PDF.");
-}
+      if (typeof openedDocumentId !== "string") {
+        throw new Error("Unable to open the merged PDF.");
+      }
 
-loadSession(openedDocumentId);
-restoreDocumentView(openedDocumentId);
+      loadSession(openedDocumentId);
+      restoreDocumentView(openedDocumentId);
     } catch (error) {
       console.error("Failed to merge edited PDFs:", error);
       setMergeError(error.message || "Unable to merge the edited PDFs.");
@@ -785,14 +990,151 @@ restoreDocumentView(openedDocumentId);
         onChange={handleMultipleFilesSelect}
       />
 
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleImageFileChange}
+      />
 <input
-  ref={imageInputRef}
+  ref={signatureInputRef}
   type="file"
   accept="image/*"
   className="hidden"
-  onChange={handleImageFileChange}
+  onChange={handleSignatureFileChange}
 />
 
+{showSignatureOptions && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-gray-900">
+          Add Signature
+        </h2>
+
+        <button
+          type="button"
+          onClick={() => setShowSignatureOptions(false)}
+          className="rounded-md px-3 py-1 text-gray-500 hover:bg-gray-100"
+          aria-label="Close signature dialog"
+        >
+          ✕
+        </button>
+      </div>
+
+      {signatureStorageError && (
+        <p role="alert" className="mt-3 text-sm text-red-600">
+          {signatureStorageError}
+        </p>
+      )}
+
+      <div className="mt-4 flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setShowSignatureOptions(false);
+            setShowSignaturePad(true);
+          }}
+          className="rounded-md bg-blue-600 px-4 py-3 text-white hover:bg-blue-700"
+        >
+          + Draw New Signature
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowSignatureOptions(false);
+            signatureInputRef.current?.click();
+          }}
+          className="rounded-md border border-gray-300 px-4 py-3 hover:bg-gray-50"
+        >
+          Upload Signature Image
+        </button>
+      </div>
+
+      <div className="mt-6 border-t border-gray-200 pt-4">
+        <h3 className="text-sm font-semibold text-gray-900">
+          Saved Signatures
+        </h3>
+
+        <p className="mt-1 text-xs text-gray-500">
+          Select a saved signature to place it on the current PDF.
+        </p>
+
+        {signatureStorageLoading && (
+          <p className="mt-3 text-sm text-gray-500">
+            Loading saved signatures...
+          </p>
+        )}
+
+        {!signatureStorageLoading &&
+          savedSignatures.length === 0 && (
+            <p className="mt-3 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+              No saved signatures yet. Draw a signature and choose
+              "Save for Reuse" to keep it here.
+            </p>
+          )}
+
+        <div className="mt-3 space-y-3">
+          {savedSignatures.map((signature) => (
+            <div
+              key={signature.id}
+              className="rounded-lg border border-gray-200 p-3"
+            >
+              <p className="mb-2 truncate text-sm font-medium text-gray-800">
+                {signature.name}
+              </p>
+
+              <div className="flex h-20 items-center justify-center overflow-hidden rounded-md bg-gray-50">
+                <img
+                  src={signature.dataUrl}
+                  alt={signature.name}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleUseSavedSignature(signature)}
+                  className="flex-1 rounded-md bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700"
+                >
+                  Use Signature
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSavedSignature(signature)}
+                  className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setShowSignatureOptions(false)}
+        className="mt-5 w-full rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+      >
+        Close
+      </button>
+    </div>
+  </div>
+)}
+
+
+{showSignaturePad && (
+  <SignaturePad
+    onSave={handleDrawnSignature}
+    onSaveForReuse={handleSaveSignatureForReuse}
+    onCancel={() => setShowSignaturePad(false)}
+  />
+)}
       {/* HEADER */}
 
 
@@ -810,14 +1152,14 @@ restoreDocumentView(openedDocumentId);
         {/* LEFT SIDEBAR */}
 
         <LeftSidebar
-  documents={documents}
-  activeDocumentId={activeDocumentId}
-  onDocumentSelect={handleDocumentSelect}
-  onRemoveDocument={handleRemoveDocument}
-  pdf={pdf}
-  currentPage={currentPage}
-  onPageSelect={setCurrentPage}
-/>
+          documents={documents}
+          activeDocumentId={activeDocumentId}
+          onDocumentSelect={handleDocumentSelect}
+          onRemoveDocument={handleRemoveDocument}
+          pdf={pdf}
+          currentPage={currentPage}
+          onPageSelect={setCurrentPage}
+        />
 
         {/* MAIN EDITOR */}
 
@@ -871,7 +1213,7 @@ restoreDocumentView(openedDocumentId);
               </div>
             </div>
 
-           
+
             {mergeError && (
               <p role="alert" className="mt-3 text-sm text-red-600">
                 {mergeError}
@@ -879,10 +1221,13 @@ restoreDocumentView(openedDocumentId);
             )}
           </div>
           {/* EDITOR WORKSPACE */}
-          <EditorWorkspace
+          <EditorWorkspace 
             pdf={pdf}
             currentPage={currentPage}
             scale={scale}
+            pendingSignatureSrc={pendingSignatureSrc}
+            onPlaceSignature={handlePlaceSignature}
+            onPlaceTick={handlePlaceTick}
             elements={elements}
             selectedElementId={selectedElementId}
             selectedPdfText={selectedPdfText}
@@ -937,6 +1282,7 @@ restoreDocumentView(openedDocumentId);
             setActiveTool
           }
           onImageClick={handleImageToolClick}
+          onSignatureClick={handleSignatureClick}
           eraserColor={eraserColor}
           onEraserColorChange={setEraserColor}
         />

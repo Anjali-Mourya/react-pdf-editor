@@ -20,6 +20,9 @@ function EditorWorkspace({
   onAddText,
   onAddElement,
   onUpdateElement,
+    pendingSignatureSrc,
+  onPlaceSignature,
+  onPlaceTick,
   onEditPdfText,
   ocrActionRef,
   ocrWords,
@@ -129,6 +132,9 @@ function EditorWorkspace({
           onUpdateElement={
             onUpdateElement
           }
+          pendingSignatureSrc={pendingSignatureSrc}
+          onPlaceSignature={onPlaceSignature}
+          onPlaceTick={onPlaceTick}
           selectedPdfText={
             selectedPdfText
           }

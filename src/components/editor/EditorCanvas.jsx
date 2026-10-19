@@ -15,6 +15,253 @@ import {
   createHighlightElement,
 } from "../../types/editorModals";
 
+
+
+const SHAPE_TOOLS = {
+  "shape-rectangle": "rectangle",
+  "shape-rounded-rectangle": "rounded-rectangle",
+  "shape-circle": "circle",
+  "shape-ellipse": "ellipse",
+  "shape-triangle": "triangle",
+  "shape-diamond": "diamond",
+  "shape-star": "star",
+  "shape-polygon": "polygon",
+  "shape-line": "line",
+  "shape-arrow": "arrow",
+  "shape-double-arrow": "double-arrow",
+  "shape-dashed-line": "dashed-line",
+  "shape-dotted-line": "dotted-line",
+};
+
+function isShapeTool(tool) {
+  return Object.prototype.hasOwnProperty.call(
+    SHAPE_TOOLS,
+    tool
+  );
+}
+
+function makeId() {
+  return (
+    typeof crypto !== "undefined" &&
+    crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random()}`
+  );
+}
+
+
+function getStarPoints() {
+  const points = [];
+
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI * i) / 5 - Math.PI / 2;
+    const radius = i % 2 === 0 ? 46 : 20;
+
+    points.push(
+      `${50 + Math.cos(angle) * radius},${
+        50 + Math.sin(angle) * radius
+      }`
+    );
+  }
+
+  return points.join(" ");
+}
+
+function ShapeGraphic({
+  shape,
+  style = {},
+  flipX = false,
+  flipY = false,
+}) {
+  const stroke = style.stroke || "#111827";
+  const strokeWidth = style.strokeWidth ?? 2;
+  const fill = style.fill || "transparent";
+
+  const dashArray =
+    shape === "dashed-line"
+      ? "8 5"
+      : shape === "dotted-line"
+        ? "1 5"
+        : undefined;
+
+  const lineStartX = flipX ? 100 : 0;
+  const lineEndX = flipX ? 0 : 100;
+  const lineStartY = flipY ? 100 : 0;
+  const lineEndY = flipY ? 0 : 100;
+
+  const common = {
+    stroke,
+    strokeWidth,
+    strokeLinejoin: "round",
+    strokeLinecap:
+      shape.includes("line") ||
+      shape === "arrow" ||
+      shape === "double-arrow"
+        ? "round"
+        : "butt",
+    fill,
+    vectorEffect: "non-scaling-stroke",
+  };
+
+  if (
+    shape === "line" ||
+    shape === "dashed-line" ||
+    shape === "dotted-line"
+  ) {
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="h-full w-full overflow-visible"
+      >
+        <line
+          x1={lineStartX}
+          y1={lineStartY}
+          x2={lineEndX}
+          y2={lineEndY}
+          {...common}
+          strokeDasharray={dashArray}
+          fill="none"
+        />
+      </svg>
+    );
+  }
+
+  if (shape === "arrow" || shape === "double-arrow") {
+    const x1 = lineStartX;
+    const y1 = lineStartY;
+    const x2 = lineEndX;
+    const y2 = lineEndY;
+
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="h-full w-full overflow-visible"
+      >
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          {...common}
+          fill="none"
+        />
+        <polygon
+          points={`${x2},${y2} ${
+            x2 - (flipX ? -12 : 12)
+          },${y2 - 6} ${
+            x2 - (flipX ? -12 : 12)
+          },${y2 + 6}`}
+          fill={stroke}
+          stroke="none"
+        />
+        {shape === "double-arrow" && (
+          <polygon
+            points={`${x1},${y1} ${
+              x1 + (flipX ? -12 : 12)
+            },${y1 - 6} ${
+              x1 + (flipX ? -12 : 12)
+            },${y1 + 6}`}
+            fill={stroke}
+            stroke="none"
+          />
+        )}
+      </svg>
+    );
+  }
+
+  let graphic;
+
+  switch (shape) {
+    case "circle":
+    case "ellipse":
+      graphic = (
+        <ellipse
+          cx="50"
+          cy="50"
+          rx="46"
+          ry="46"
+          {...common}
+        />
+      );
+      break;
+
+    case "triangle":
+      graphic = (
+        <polygon
+          points="50,4 96,94 4,94"
+          {...common}
+        />
+      );
+      break;
+
+    case "diamond":
+      graphic = (
+        <polygon
+          points="50,3 97,50 50,97 3,50"
+          {...common}
+        />
+      );
+      break;
+
+    case "star":
+      graphic = (
+        <polygon
+          points={getStarPoints()}
+          {...common}
+        />
+      );
+      break;
+
+    case "polygon":
+      graphic = (
+        <polygon
+          points="25,5 75,5 98,50 75,95 25,95 2,50"
+          {...common}
+        />
+      );
+      break;
+
+    case "rounded-rectangle":
+      graphic = (
+        <rect
+          x="2"
+          y="2"
+          width="96"
+          height="96"
+          rx="12"
+          {...common}
+        />
+      );
+      break;
+
+    case "rectangle":
+    default:
+      graphic = (
+        <rect
+          x="2"
+          y="2"
+          width="96"
+          height="96"
+          {...common}
+        />
+      );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className="h-full w-full overflow-visible"
+    >
+      {graphic}
+    </svg>
+  );
+}
+
+
+
 function EditorCanvas({
   elements,
   selectedElementId,
@@ -26,6 +273,9 @@ function EditorCanvas({
   onAddText,
   onAddElement,
   onUpdateElement,
+    pendingSignatureSrc,
+  onPlaceSignature,
+  onPlaceTick,
   selectedPdfText,
   onSelectPdfText,
   onRemovePdfText,
@@ -66,15 +316,19 @@ function EditorCanvas({
   // ANNOTATION START
   // --------------------------------------------------
 
- const handleAnnotationPointerDown = (event) => {
-  if (
-    activeTool !== "highlight" &&
-    activeTool !== "erase"
-  ) {
+
+const handleAnnotationPointerDown = (event) => {
+  const isAnnotationTool =
+    activeTool === "highlight" ||
+    activeTool === "erase";
+
+  const isShape = isShapeTool(activeTool);
+
+  if (!isAnnotationTool && !isShape) {
     return false;
   }
 
-  // Don't draw over an existing editor element.
+  // Don't start drawing over an existing element.
   if (
     event.target.closest(
       "[data-editor-element='true']"
@@ -99,7 +353,10 @@ function EditorCanvas({
   });
 
   setInteraction({
-    type: "create-annotation",
+    type: isShape
+      ? "create-shape"
+      : "create-annotation",
+
     annotationType: activeTool,
     startX: start.x,
     startY: start.y,
@@ -293,10 +550,10 @@ const centerY =
       // CREATE HIGHLIGHT
       // ----------------------------------------------
 
-      if (
-        interaction.type ===
-        "create-annotation"
-      ) {
+     if (
+  interaction.type === "create-annotation" ||
+  interaction.type === "create-shape"
+) {
         const canvas =
           canvasRef.current;
 
@@ -562,29 +819,75 @@ const centerY =
     // ------------------------------------------------
 
     
+
 const handlePointerUp = () => {
-  if (interaction.type === "create-annotation") {
+  const isAnnotation =
+    interaction.type === "create-annotation";
+
+  const isShape =
+    interaction.type === "create-shape";
+
+  if (isAnnotation || isShape) {
+    const dx =
+      interaction.currentX - interaction.startX;
+
+    const dy =
+      interaction.currentY - interaction.startY;
+
     const x = Math.min(
       interaction.startX,
       interaction.currentX
     );
+
     const y = Math.min(
       interaction.startY,
       interaction.currentY
     );
-    const width = Math.abs(
-      interaction.currentX - interaction.startX
-    );
-    const height = Math.abs(
-      interaction.currentY - interaction.startY
-    );
 
-    if (width >= 5 && height >= 5) {
-      const id =
-        typeof crypto !== "undefined" &&
-        crypto.randomUUID
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random()}`;
+    const width = Math.abs(dx);
+    const height = Math.abs(dy);
+
+    if (isShape) {
+      const shape = SHAPE_TOOLS[interaction.annotationType];
+
+      // Lines can be horizontal or vertical.
+      const isLine = [
+        "line",
+        "arrow",
+        "double-arrow",
+        "dashed-line",
+        "dotted-line",
+      ].includes(shape);
+
+      if (
+        (isLine && (width >= 5 || height >= 5)) ||
+        (!isLine && width >= 5 && height >= 5)
+      ) {
+        onAddElement?.({
+          id: makeId(),
+          type: "shape",
+          shape,
+          pageNumber: currentPage,
+          x,
+          y,
+          width: Math.max(width, isLine ? 5 : 5),
+          height: Math.max(height, isLine ? 4 : 5),
+          rotation: 0,
+
+          // Preserve the direction in which the line was drawn.
+          flipX: dx < 0,
+          flipY: dy < 0,
+
+          style: {
+            fill: "transparent",
+            stroke: "#111827",
+            strokeWidth: 2,
+            opacity: 1,
+          },
+        });
+      }
+    } else if (width >= 5 && height >= 5) {
+      const id = makeId();
 
       if (interaction.annotationType === "highlight") {
         onAddElement?.(
@@ -622,6 +925,7 @@ const handlePointerUp = () => {
   dragStartedRef.current = false;
 };
 
+
     window.addEventListener(
       "pointermove",
       handlePointerMove,
@@ -656,45 +960,80 @@ const handlePointerUp = () => {
   // CANVAS CLICK
   // --------------------------------------------------
 
-  const handleCanvasClick = (
-    event,
-  ) => {
-    // Add Text tool
+   const handleCanvasClick = (event) => {
+    // Get the click position relative to the editor canvas.
+    const coordinates = screenToEditor({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      rect: canvasRef.current.getBoundingClientRect(),
+      scale,
+    });
 
+    // --------------------------------------------------
+    // PLACE SIGNATURE
+    // --------------------------------------------------
+    if (activeTool === "signature-place") {
+      // Don't place a signature when clicking an existing element.
+      if (
+        event.target.closest(
+          "[data-editor-element='true']"
+        )
+      ) {
+        return;
+      }
+
+      if (pendingSignatureSrc && onPlaceSignature) {
+        onPlaceSignature(
+          coordinates.x,
+          coordinates.y,
+          pendingSignatureSrc
+        );
+      }
+
+      return;
+    }
+
+    // --------------------------------------------------
+    // PLACE TICK MARK
+    // --------------------------------------------------
+    if (activeTool === "tick") {
+      // Don't place a tick when clicking an existing element.
+      if (
+        event.target.closest(
+          "[data-editor-element='true']"
+        )
+      ) {
+        return;
+      }
+
+      if (onPlaceTick) {
+        onPlaceTick(
+          coordinates.x,
+          coordinates.y
+        );
+      }
+
+      return;
+    }
+
+    // --------------------------------------------------
+    // ADD TEXT
+    // --------------------------------------------------
     if (activeTool === "text") {
-      const coordinates =
-        screenToEditor({
-          clientX:
-            event.clientX,
-
-          clientY:
-            event.clientY,
-
-          rect:
-            event.currentTarget.getBoundingClientRect(),
-
-          scale,
-        });
-
       onAddText(
         coordinates.x,
-        coordinates.y,
+        coordinates.y
       );
 
       return;
     }
 
     // Ignore clicks from child elements.
-
-    if (
-      event.target !==
-      event.currentTarget
-    ) {
+    if (event.target !== event.currentTarget) {
       return;
     }
 
     // Empty canvas click.
-
     onSelect(null);
     onSelectPdfText(null);
 
@@ -843,40 +1182,20 @@ if (element.type === "erase") {
     // SHAPE
     // ----------------------------------------------
 
-    if (element.type === "shape") {
-      return (
-        <div
-          className="h-full w-full"
-          style={{
-            backgroundColor:
-              elementStyle.fill ||
-              "transparent",
+    
+if (element.type === "shape") {
+  return (
+    <div className="h-full w-full">
+      <ShapeGraphic
+        shape={element.shape || "rectangle"}
+        style={elementStyle}
+        flipX={element.flipX}
+        flipY={element.flipY}
+      />
+    </div>
+  );
+}
 
-            border: `${
-              (elementStyle.strokeWidth ||
-                2) *
-              scale
-            }px solid ${
-              elementStyle.stroke ||
-              "#111827"
-            }`,
-
-            opacity:
-              elementStyle.opacity ??
-              1,
-
-            borderRadius:
-              element.shape ===
-              "circle"
-                ? "50%"
-                : element.shape ===
-                    "rounded-rectangle"
-                  ? "12px"
-                  : "0",
-          }}
-        />
-      );
-    }
 
     // ----------------------------------------------
     // HIGHLIGHT
@@ -1040,6 +1359,31 @@ if (element.type === "erase") {
         />
       );
     }
+        // ----------------------------------------------
+    // TICK MARK
+    // ----------------------------------------------
+
+    if (element.type === "tick") {
+      return (
+        <svg
+          viewBox="0 0 40 40"
+          className="h-full w-full"
+          style={{
+            opacity: element.style?.opacity ?? 1,
+            overflow: "visible",
+          }}
+        >
+          <path
+  d="M 5 21 L 15 31 L 35 8"
+  fill="none"
+  stroke={element.style?.color ?? "#000000"}
+  strokeWidth={element.style?.strokeWidth ?? 3}
+  strokeLinecap="round"
+  strokeLinejoin="round"
+/>
+        </svg>
+      );
+    }
 
     // ----------------------------------------------
     // STAMP
@@ -1139,63 +1483,87 @@ if (element.type === "erase") {
   // HIGHLIGHT PREVIEW
   // --------------------------------------------------
 
-  const renderHighlightPreview =
-    () => {
-      if (
-        !interaction ||
-        interaction.type !==
-          "create-annotation"
-      ) {
-        return null;
-      }
 
-      const x = Math.min(
-        interaction.startX,
-        interaction.currentX,
-      );
+const renderHighlightPreview = () => {
+  if (
+    !interaction ||
+    (
+      interaction.type !== "create-annotation" &&
+      interaction.type !== "create-shape"
+    )
+  ) {
+    return null;
+  }
 
-      const y = Math.min(
-        interaction.startY,
-        interaction.currentY,
-      );
+  const x = Math.min(
+    interaction.startX,
+    interaction.currentX
+  );
 
-      const width = Math.abs(
-        interaction.currentX -
-          interaction.startX,
-      );
+  const y = Math.min(
+    interaction.startY,
+    interaction.currentY
+  );
 
-      const height = Math.abs(
-        interaction.currentY -
-          interaction.startY,
-      );
+  const width = Math.abs(
+    interaction.currentX - interaction.startX
+  );
 
-      return (
-        <div
-          className="pointer-events-none absolute z-40"
+  const height = Math.abs(
+    interaction.currentY - interaction.startY
+  );
+
+  if (interaction.type === "create-shape") {
+    return (
+      <div
+        className="pointer-events-none absolute z-40"
+        style={{
+          left: x * scale,
+          top: y * scale,
+          width: Math.max(width, 5) * scale,
+          height: Math.max(height, 4) * scale,
+          opacity: 0.85,
+        }}
+      >
+        <ShapeGraphic
+          shape={SHAPE_TOOLS[interaction.annotationType]}
           style={{
-            left: x * scale,
-            top: y * scale,
-            width: width * scale,
-            height: height * scale,
-           
-backgroundColor:
-  interaction.annotationType === "erase"
-    ? eraserColor
-    : "#FFFF00",
-
-opacity:
-  interaction.annotationType === "erase"
-    ? 1
-    : 0.4,
-
-border:
-  interaction.annotationType === "erase"
-    ? "1px dashed #64748b"
-    : "1px dashed rgba(234, 179, 8, 0.8)",
+            fill: "transparent",
+            stroke: "#2563EB",
+            strokeWidth: 2,
           }}
+          flipX={interaction.currentX < interaction.startX}
+          flipY={interaction.currentY < interaction.startY}
         />
-      );
-    };
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="pointer-events-none absolute z-40"
+      style={{
+        left: x * scale,
+        top: y * scale,
+        width: width * scale,
+        height: height * scale,
+        backgroundColor:
+          interaction.annotationType === "erase"
+            ? eraserColor
+            : "#FFFF00",
+        opacity:
+          interaction.annotationType === "erase"
+            ? 1
+            : 0.4,
+        border:
+          interaction.annotationType === "erase"
+            ? "1px dashed #64748b"
+            : "1px dashed rgba(234, 179, 8, 0.8)",
+      }}
+    />
+  );
+};
+
 
     
 
@@ -1207,14 +1575,17 @@ border:
     <div
       ref={canvasRef}
       data-editor-canvas="true"
-     className={`relative inline-block ${
+    
+className={`relative inline-block ${
   activeTool === "text"
     ? "cursor-text"
     : activeTool === "highlight" ||
-        activeTool === "erase"
+        activeTool === "erase" ||
+        isShapeTool(activeTool)
       ? "cursor-crosshair"
       : ""
 }`}
+
       onPointerDown={
         handleAnnotationPointerDown
       }

@@ -153,13 +153,7 @@ function coverText(page, box) {
   });
 
 }
-
-// --------------------------------------------------
-// OCR coordinates to PDF coordinates
-// OCR x/y start at top-left.
 // PDF x/y start at bottom-left.
-// --------------------------------------------------
-
 function getOcrPdfBox(page, word) {
   const sourceWidth = Number(word.sourceWidth);
   const sourceHeight = Number(word.sourceHeight);
@@ -229,7 +223,49 @@ function drawEditorElement(page, element, pdfFonts) {
   const opacity = getOpacity(style, element);
 
   if (box.width <= 0 || box.height <= 0) return;
+  // Tick mark
+  if (type === "tick") {
+    const strokeWidth = Math.max(
+      1,
+      Math.min(12, Number(style.strokeWidth) || 3)
+    );
 
+    // Match the tick's proportions to the editor SVG.
+    const start = {
+      x: box.x + box.width * (5 / 40),
+      y: box.y + box.height * (1 - 21 / 40),
+    };
+
+    const middle = {
+      x: box.x + box.width * (15 / 40),
+      y: box.y + box.height * (1 - 31 / 40),
+    };
+
+    const end = {
+      x: box.x + box.width * (35 / 40),
+      y: box.y + box.height * (1 - 8 / 40),
+    };
+
+    const color = getColor(style.color || "#000000");
+
+    page.drawLine({
+      start,
+      end: middle,
+      thickness: strokeWidth,
+      color,
+      opacity,
+    });
+
+    page.drawLine({
+      start: middle,
+      end,
+      thickness: strokeWidth,
+      color,
+      opacity,
+    });
+
+    return;
+  }
   // Highlight
   if (type === "highlight") {
     page.drawRectangle({
@@ -272,40 +308,254 @@ function drawEditorElement(page, element, pdfFonts) {
     return;
   }
 
+
   // Shapes
   if (type === "shape") {
-    const options = {
-      x: box.x,
-      y: box.y,
-      width: box.width,
-      height: box.height,
-      borderWidth: Number(style.strokeWidth) || 2,
-      borderColor: getColor(style.stroke || "#111827"),
+    const shape = element.shape || "rectangle";
+    const stroke = getColor(style.stroke || "#111827");
+    const strokeWidth = Math.max(
+      0.5,
+      Number(style.strokeWidth) || 2
+    );
+
+    const fillValue = style.fill;
+    const hasFill =
+      typeof fillValue === "string" &&
+      fillValue !== "transparent" &&
+      fillValue !== "none";
+
+    const common = {
+      borderColor: stroke,
+      borderWidth: strokeWidth,
       opacity,
     };
 
-    if (
-      style.fill &&
-      style.fill !== "transparent" &&
-      style.fill !== "none"
-    ) {
-      options.color = getColor(style.fill);
+    const fillOptions = hasFill
+      ? { color: getColor(fillValue) }
+      : {};
+    // while PDF coordinates start at the bottom-left.
+    const start = {
+      x: element.flipX
+        ? box.x + box.width
+        : box.x,
+      y: element.flipY
+        ? box.y
+        : box.y + box.height,
+    };
+
+    const end = {
+      x: element.flipX
+        ? box.x
+        : box.x + box.width,
+      y: element.flipY
+        ? box.y + box.height
+        : box.y,
+    };
+
+    const lineShapes = [
+      "line",
+      "arrow",
+      "double-arrow",
+      "dashed-line",
+      "dotted-line",
+    ];
+
+    if (lineShapes.includes(shape)) {
+      const dx = end.x - start.x;
+      const dy = end.y - start.y;
+      const length = Math.hypot(dx, dy);
+
+      if (length < 0.01) return;
+
+      const ux = dx / length;
+      const uy = dy / length;
+
+      const drawSegment = (from, to) => {
+        page.drawLine({
+          start: from,
+          end: to,
+          thickness: strokeWidth,
+          color: stroke,
+          opacity,
+        });
+      };
+
+      // Solid, dashed, and dotted line bodies.
+      if (
+        shape === "line" ||
+        shape === "arrow" ||
+        shape === "double-arrow"
+      ) {
+        drawSegment(start, end);
+      } else {
+        const dashLength =
+          shape === "dotted-line" ? 1 : 8;
+
+        const gapLength =
+          shape === "dotted-line" ? 4 : 5;
+
+        for (
+          let distance = 0;
+          distance < length;
+          distance += dashLength + gapLength
+        ) {
+          const nextDistance = Math.min(
+            distance + dashLength,
+            length
+          );
+
+          drawSegment(
+            {
+              x: start.x + ux * distance,
+              y: start.y + uy * distance,
+            },
+            {
+              x: start.x + ux * nextDistance,
+              y: start.y + uy * nextDistance,
+            }
+          );
+        }
+      }
+
+      // Draw arrowheads using two line segments.
+      const drawArrowHead = (tip, directionX, directionY) => {
+        const headLength = Math.min(
+          12,
+          Math.max(6, length * 0.2)
+        );
+
+        const headAngle = Math.PI / 6;
+
+        for (const sign of [-1, 1]) {
+          const angle =
+            Math.atan2(directionY, directionX) +
+            Math.PI +
+            sign * headAngle;
+
+          page.drawLine({
+            start: tip,
+            end: {
+              x: tip.x + Math.cos(angle) * headLength,
+              y: tip.y + Math.sin(angle) * headLength,
+            },
+            thickness: strokeWidth,
+            color: stroke,
+            opacity,
+          });
+        }
+      };
+
+      if (shape === "arrow") {
+        drawArrowHead(end, ux, uy);
+      }
+
+      if (shape === "double-arrow") {
+        drawArrowHead(end, ux, uy);
+        drawArrowHead(start, -ux, -uy);
+      }
+
+      return;
     }
 
-    if (element.shape === "circle") {
+    // Ellipse and circle.
+    if (shape === "circle" || shape === "ellipse") {
       page.drawEllipse({
-        ...options,
         x: box.x + box.width / 2,
         y: box.y + box.height / 2,
         xScale: box.width / 2,
         yScale: box.height / 2,
+        ...fillOptions,
+        ...common,
       });
-    } else {
-      page.drawRectangle(options);
+
+      return;
     }
 
-    return;
+    const w = box.width;
+const h = box.height;
+let path;
+
+switch (shape) {
+ case "triangle":
+  path = `M ${w / 2} 0 L ${w} ${h} L 0 ${h} Z`;
+  break;
+
+  case "diamond":
+    path = `M ${w / 2} 0 L ${w} ${h / 2} L ${w / 2} ${h} L 0 ${h / 2} Z`;
+    break;
+
+  case "star": {
+    const points = [];
+
+    for (let i = 0; i < 10; i += 1) {
+      const angle = (Math.PI * i) / 5 - Math.PI / 2;
+      const radius = i % 2 === 0 ? 0.48 : 0.21;
+
+      points.push({
+        x: w / 2 + Math.cos(angle) * w * radius,
+        y: h / 2 - Math.sin(angle) * h * radius,
+      });
+    }
+
+    path =
+      points
+        .map(
+          (point, index) =>
+            `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
+        )
+        .join(" ") + " Z";
+    break;
   }
+
+  case "polygon":
+    path =
+      `M ${w * 0.25} ${h} ` +
+      `L ${w * 0.75} ${h} ` +
+      `L ${w} ${h / 2} ` +
+      `L ${w * 0.75} 0 ` +
+      `L ${w * 0.25} 0 ` +
+      `L 0 ${h / 2} Z`;
+    break;
+
+  case "rounded-rectangle": {
+    const radius = Math.min(12, w / 4, h / 4);
+
+    path =
+      `M ${radius} ${h} ` +
+      `L ${w - radius} ${h} ` +
+      `Q ${w} ${h} ${w} ${h - radius} ` +
+      `L ${w} ${radius} ` +
+      `Q ${w} 0 ${w - radius} 0 ` +
+      `L ${radius} 0 ` +
+      `Q 0 0 0 ${radius} ` +
+      `L 0 ${h - radius} ` +
+      `Q 0 ${h} ${radius} ${h} Z`;
+    break;
+  }
+
+  case "rectangle":
+  default:
+    page.drawRectangle({
+      x: box.x,
+      y: box.y,
+      width: w,
+      height: h,
+      ...fillOptions,
+      ...common,
+    });
+    return;
+}
+
+page.drawSvgPath(path, {
+  x: box.x,
+  y: box.y + box.height,
+  ...fillOptions,
+  ...common,
+});
+
+return;
+  }
+
 
   // Redaction overlay
   if (type === "redact") {
@@ -707,20 +957,26 @@ page.drawText(replacement, {
     }
 
     try {
-      if (element.type === "image") {
-        await drawEditorImage(pdfDoc, page, element);
-      } else {
-        drawEditorElement(page, element, pdfFonts);
-      }
+      if (
+  element.type === "image" ||
+  element.type === "signature"
+) {
+  await drawEditorImage(pdfDoc, page, element);
+} else {
+  drawEditorElement(page, element, pdfFonts);
+}
     } catch (error) {
       console.error(
         `Could not export element ${element.id}:`,
         error
       );
 
-      if (element.type === "image") {
-        throw error;
-      }
+      if (
+  element.type === "image" ||
+  element.type === "signature"
+) {
+  throw error;
+}
     }
   }
 
