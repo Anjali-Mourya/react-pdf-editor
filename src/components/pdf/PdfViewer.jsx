@@ -14,7 +14,7 @@ function PdfViewer({
   onEditPdfText,
   onRemovePdfText,
   ocrActionRef,
-
+  regionCaptureRef,
   // OCR props
   ocrWords: savedOcrWords = [],
   selectedOcrWord,
@@ -34,6 +34,156 @@ function PdfViewer({
   const skipBlurSaveRef = useRef(false);
   const [pageBackgroundCanvas, setPageBackgroundCanvas] =
     useState(null);
+
+    
+  // Render the original PDF page at high resolution
+  // and crop the selected region without enlarging a
+  // low-resolution screenshot.
+  useEffect(() => {
+    if (!regionCaptureRef) return;
+
+    const captureRegion = async ({
+      x,
+      y,
+      width,
+      height,
+      pageNumber,
+    }) => {
+      if (!page) {
+        throw new Error("The PDF page is not ready.");
+      }
+
+      if (pageNumber !== currentPage) {
+        throw new Error(
+          "The selected region is not on the current page."
+        );
+      }
+
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(width) ||
+        !Number.isFinite(height) ||
+        width <= 0 ||
+        height <= 0
+      ) {
+        throw new Error("Please select a valid region.");
+      }
+
+      // Increase this value for sharper copied content.
+      // 4 means four times the PDF's base render resolution.
+      const captureScale = 4;
+
+      const baseViewport = page.getViewport({
+        scale: 1,
+      });
+
+      const captureViewport = page.getViewport({
+        scale: captureScale,
+      });
+
+      // Use the actual viewport ratios instead of assuming
+      // the zoom level and render scale are interchangeable.
+      const ratioX =
+        captureViewport.width / baseViewport.width;
+
+      const ratioY =
+        captureViewport.height / baseViewport.height;
+
+      const sourceCanvas = document.createElement("canvas");
+
+      sourceCanvas.width = Math.ceil(captureViewport.width);
+      sourceCanvas.height = Math.ceil(captureViewport.height);
+
+      const context = sourceCanvas.getContext("2d");
+
+      if (!context) {
+        throw new Error("Could not create the capture canvas.");
+      }
+
+      let renderTask;
+
+      try {
+        renderTask = page.render({
+          canvasContext: context,
+          viewport: captureViewport,
+        });
+
+        await renderTask.promise;
+
+        const left = Math.max(
+          0,
+          Math.floor(x * ratioX)
+        );
+
+        const top = Math.max(
+          0,
+          Math.floor(y * ratioY)
+        );
+
+        const right = Math.min(
+          sourceCanvas.width,
+          Math.ceil((x + width) * ratioX)
+        );
+
+        const bottom = Math.min(
+          sourceCanvas.height,
+          Math.ceil((y + height) * ratioY)
+        );
+
+        const cropWidth = right - left;
+        const cropHeight = bottom - top;
+
+        if (cropWidth <= 0 || cropHeight <= 0) {
+          throw new Error(
+            "The selected region is outside the PDF page."
+          );
+        }
+
+        const outputCanvas = document.createElement("canvas");
+
+        outputCanvas.width = cropWidth;
+        outputCanvas.height = cropHeight;
+
+        const outputContext = outputCanvas.getContext("2d");
+
+        if (!outputContext) {
+          throw new Error("Could not create the cropped image.");
+        }
+
+        outputContext.drawImage(
+          sourceCanvas,
+          left,
+          top,
+          cropWidth,
+          cropHeight,
+          0,
+          0,
+          cropWidth,
+          cropHeight
+        );
+
+        return outputCanvas.toDataURL("image/png");
+      } finally {
+        try {
+          renderTask?.cancel();
+        } catch {
+          // The render may already have completed.
+        }
+
+        sourceCanvas.width = 0;
+        sourceCanvas.height = 0;
+      }
+    };
+
+    regionCaptureRef.current = captureRegion;
+
+    return () => {
+      if (regionCaptureRef.current === captureRegion) {
+        regionCaptureRef.current = null;
+      }
+    };
+  }, [page, currentPage, regionCaptureRef]);
 
   useEffect(() => {
     let cancelled = false;

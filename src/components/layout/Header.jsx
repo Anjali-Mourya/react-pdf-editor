@@ -1,4 +1,3 @@
-
 import { useRef } from "react";
 
 function Header({
@@ -6,6 +5,7 @@ function Header({
   pdf,
   onDownload,
   onRecognizeText,
+  onPreview,
   ocrLoading = false,
 }) {
   const multipleInputRef = useRef(null);
@@ -23,18 +23,24 @@ function Header({
         multiple
         className="hidden"
         onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          if (files.length) onFilesSelect?.(files);
+          const files = Array.from(
+            event.target.files ?? []
+          );
+
+          if (files.length) {
+            onFilesSelect?.(files);
+          }
+
           event.target.value = "";
         }}
       />
 
       <div className="flex items-center gap-2">
-        {/* <PdfUploader onFileSelect={onFileSelect} /> */}
-
         <button
           type="button"
-          onClick={() => multipleInputRef.current?.click()}
+          onClick={() =>
+            multipleInputRef.current?.click()
+          }
           className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
         >
           Choose PDF
@@ -46,7 +52,18 @@ function Header({
           onClick={onRecognizeText}
           className="rounded-lg bg-amber-500 px-3 py-2 text-sm text-white disabled:opacity-50"
         >
-          {ocrLoading ? "Recognizing..." : "Recognize Text (OCR)"}
+          {ocrLoading
+            ? "Recognizing..."
+            : "Recognize Text (OCR)"}
+        </button>
+
+        <button
+          type="button"
+          disabled={!pdf}
+          onClick={onPreview}
+          className="rounded-lg bg-gray-700 px-3 py-2 text-sm text-white transition hover:bg-gray-800 disabled:opacity-50"
+        >
+          Preview PDF
         </button>
 
         <button

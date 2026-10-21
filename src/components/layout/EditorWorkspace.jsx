@@ -21,6 +21,7 @@ function EditorWorkspace({
   onAddElement,
   onUpdateElement,
     pendingSignatureSrc,
+      regionCaptureRef,
   onPlaceSignature,
   onPlaceTick,
   onEditPdfText,
@@ -182,6 +183,7 @@ function EditorWorkspace({
             onSelectOcrWord={onSelectOcrWord}
             onEditOcrWord={onEditOcrWord}
             onRemoveOcrWord={onRemoveOcrWord}
+             regionCaptureRef={regionCaptureRef}
           />
         </EditorCanvas>
       )}

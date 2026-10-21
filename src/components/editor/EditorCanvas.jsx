@@ -279,6 +279,8 @@ function EditorCanvas({
   selectedPdfText,
   onSelectPdfText,
   onRemovePdfText,
+    onRegionSelectionChange,
+  onRegionCopy,
     eraserColor = "#FFFFFF",
   children,
 }) {
@@ -287,7 +289,7 @@ function EditorCanvas({
 
   const [interaction, setInteraction] =
     useState(null);
-
+const [regionSelection, setRegionSelection] = useState(null);
   const dragStartedRef =
     useRef(false);
 
@@ -318,15 +320,17 @@ function EditorCanvas({
 
 
 const handleAnnotationPointerDown = (event) => {
-  const isAnnotationTool =
-    activeTool === "highlight" ||
-    activeTool === "erase";
+const isAnnotationTool =
+  activeTool === "highlight" ||
+  activeTool === "erase";
 
-  const isShape = isShapeTool(activeTool);
+const isShape = isShapeTool(activeTool);
 
-  if (!isAnnotationTool && !isShape) {
-    return false;
-  }
+const isRegion = activeTool === "region-select";
+
+if (!isAnnotationTool && !isShape && !isRegion) {
+  return false;
+}
 
   // Don't start drawing over an existing element.
   if (
@@ -352,17 +356,19 @@ const handleAnnotationPointerDown = (event) => {
     scale,
   });
 
-  setInteraction({
-    type: isShape
+setInteraction({
+  type: isRegion
+    ? "create-region"
+    : isShape
       ? "create-shape"
       : "create-annotation",
 
-    annotationType: activeTool,
-    startX: start.x,
-    startY: start.y,
-    currentX: start.x,
-    currentY: start.y,
-  });
+  annotationType: activeTool,
+  startX: start.x,
+  startY: start.y,
+  currentX: start.x,
+  currentY: start.y,
+});
 
   return true;
 };
@@ -550,9 +556,10 @@ const centerY =
       // CREATE HIGHLIGHT
       // ----------------------------------------------
 
-     if (
+   if (
   interaction.type === "create-annotation" ||
-  interaction.type === "create-shape"
+  interaction.type === "create-shape" ||
+  interaction.type === "create-region"
 ) {
         const canvas =
           canvasRef.current;
@@ -821,13 +828,53 @@ const centerY =
     
 
 const handlePointerUp = () => {
-  const isAnnotation =
-    interaction.type === "create-annotation";
+const isAnnotation =
+  interaction.type === "create-annotation";
 
-  const isShape =
-    interaction.type === "create-shape";
+const isShape =
+  interaction.type === "create-shape";
 
-  if (isAnnotation || isShape) {
+const isRegion =
+  interaction.type === "create-region";
+
+if (isRegion) {
+  const x = Math.min(
+    interaction.startX,
+    interaction.currentX
+  );
+
+  const y = Math.min(
+    interaction.startY,
+    interaction.currentY
+  );
+
+  const width = Math.abs(
+    interaction.currentX - interaction.startX
+  );
+
+  const height = Math.abs(
+    interaction.currentY - interaction.startY
+  );
+
+  if (width >= 5 && height >= 5) {
+  const region = {
+    x,
+    y,
+    width,
+    height,
+    pageNumber: currentPage,
+  };
+
+  setRegionSelection(region);
+  onRegionSelectionChange?.(region);
+}
+
+  setInteraction(null);
+  dragStartedRef.current = false;
+  return;
+}
+
+if (isAnnotation || isShape) {
     const dx =
       interaction.currentX - interaction.startX;
 
@@ -954,6 +1001,7 @@ const handlePointerUp = () => {
     onUpdateElement,
     onAddElement,
       eraserColor,
+       onRegionSelectionChange,
   ]);
 
   // --------------------------------------------------
@@ -1027,7 +1075,6 @@ const handlePointerUp = () => {
 
       return;
     }
-
     // Ignore clicks from child elements.
     if (event.target !== event.currentTarget) {
       return;
@@ -1485,6 +1532,60 @@ if (element.type === "shape") {
 
 
 const renderHighlightPreview = () => {
+  // Show the saved region after drawing has finished.
+  if (
+  activeTool === "region-select" &&
+  regionSelection &&
+  regionSelection.pageNumber === currentPage
+) {
+    return (
+      <div
+        className="pointer-events-none absolute z-50 border-2 border-blue-500 bg-blue-400/15"
+        style={{
+          left: regionSelection.x * scale,
+          top: regionSelection.y * scale,
+          width: regionSelection.width * scale,
+          height: regionSelection.height * scale,
+          boxSizing: "border-box",
+        }}
+      />
+    );
+  }
+
+  // Show the region while the user is dragging.
+if (
+  activeTool === "region-select" &&
+  interaction?.type === "create-region"
+) {
+    const x = Math.min(
+      interaction.startX,
+      interaction.currentX
+    );
+
+    const y = Math.min(
+      interaction.startY,
+      interaction.currentY
+    );
+
+    return (
+      <div
+        className="pointer-events-none absolute z-50 border-2 border-blue-500 bg-blue-400/15"
+        style={{
+          left: x * scale,
+          top: y * scale,
+          width:
+            Math.abs(interaction.currentX - interaction.startX) *
+            scale,
+          height:
+            Math.abs(interaction.currentY - interaction.startY) *
+            scale,
+          boxSizing: "border-box",
+        }}
+      />
+    );
+  }
+
+  // Keep your existing annotation and shape previews.
   if (
     !interaction ||
     (
@@ -1564,6 +1665,7 @@ const renderHighlightPreview = () => {
   );
 };
 
+  
 
     
 
@@ -1579,11 +1681,12 @@ const renderHighlightPreview = () => {
 className={`relative inline-block ${
   activeTool === "text"
     ? "cursor-text"
-    : activeTool === "highlight" ||
-        activeTool === "erase" ||
-        isShapeTool(activeTool)
-      ? "cursor-crosshair"
-      : ""
+: activeTool === "highlight" ||
+    activeTool === "erase" ||
+    activeTool === "region-select" ||
+    isShapeTool(activeTool)
+  ? "cursor-crosshair"
+  : ""
 }`}
 
       onPointerDown={

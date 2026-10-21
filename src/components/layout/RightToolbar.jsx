@@ -6,7 +6,7 @@ const tools = [
   { id: "text", label: "Text", icon: "T" },
   { id: "highlight", label: "Highlight", icon: "H" },
   { id: "erase", label: "Eraser", icon: "▱" },
-  { id: "draw", label: "Draw", icon: "✎" },
+  // { id: "draw", label: "Draw", icon: "✎" },
   { id: "image", label: "Image", icon: "▧" },
   { id: "tick", label: "Tick mark", icon: "✓" },
 { id: "signature", label: "Signature", icon: "✍" },

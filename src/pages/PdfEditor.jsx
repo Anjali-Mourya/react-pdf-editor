@@ -10,9 +10,9 @@ import usePdf from "../hooks/usePdf";
 import useEditorStore from "../store/editorStore";
 import useKeyboardShortcuts from "../hooks/useKeyBoardShortcuts";
 import { mergePdfs } from "../services/pdf/mergePdfs";
-import { createTextElement, createImageElement,createSignatureElement, } from "../types/editorModals";
+import { createTextElement, createImageElement, createSignatureElement, } from "../types/editorModals";
 import SignaturePad from "../components/editor/SignaturePad";
-import {saveSignature,getSavedSignatures,deleteSavedSignature,} from "../storage/signatureStorage";
+import { saveSignature, getSavedSignatures, deleteSavedSignature, } from "../storage/signatureStorage";
 import {
   createEditedPdf,
   downloadPdf,
@@ -75,12 +75,16 @@ function PdfEditor() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
-  const [pendingSignatureSrc, setPendingSignatureSrc] =useState(null);
+  const [pendingSignatureSrc, setPendingSignatureSrc] = useState(null);
   const viewSettingsRef = useRef(new Map());
   const imageInputRef = useRef(null);
   const signatureInputRef = useRef(null);
   const ocrActionRef = useRef(null);
   const [ocrLoading, setOcrLoading] = useState(false);
+  const [showPdfPreview, setShowPdfPreview] = useState(false);
+const [previewUrl, setPreviewUrl] = useState("");
+const [previewLoading, setPreviewLoading] = useState(false);
+const [previewError, setPreviewError] = useState("");
   const [eraserColor, setEraserColor] = useState("#FFFFFF");
   const mergeInputRef = useRef(null);
   const [mergeFiles, setMergeFiles] = useState([]);
@@ -88,10 +92,10 @@ function PdfEditor() {
   const [mergeError, setMergeError] = useState("");
   const multiplePdfInputRef = useRef(null);
   const [showSignatureOptions, setShowSignatureOptions] = useState(false);
-const [showSignaturePad, setShowSignaturePad] = useState(false);
-const [savedSignatures, setSavedSignatures] = useState([]);
-const [signatureStorageLoading, setSignatureStorageLoading] = useState(false);
-const [signatureStorageError, setSignatureStorageError] = useState("");
+  const [showSignaturePad, setShowSignaturePad] = useState(false);
+  const [savedSignatures, setSavedSignatures] = useState([]);
+  const [signatureStorageLoading, setSignatureStorageLoading] = useState(false);
+  const [signatureStorageError, setSignatureStorageError] = useState("");
 
   const handleSelectOcrWord = (word) => {
     if (word) {
@@ -107,6 +111,13 @@ const [signatureStorageError, setSignatureStorageError] = useState("");
     selectOcrWord(null);
     setSelectedElementId(elementId);
   };
+  useEffect(() => {
+  return () => {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+    }
+  };
+}, [previewUrl]);
 
   const handleSelectPdfText = (text) => {
     if (text) {
@@ -186,7 +197,64 @@ const [signatureStorageError, setSignatureStorageError] = useState("");
       alert("Unable to export the PDF. Check the browser console for details.");
     }
   };
+const handlePreviewPdf = async () => {
+  if (!file || !activeDocumentId) {
+    alert("Please open a PDF first.");
+    return;
+  }
 
+  setPreviewLoading(true);
+  setPreviewError("");
+
+  try {
+    // Save the current editing session.
+    saveCurrentDocumentState();
+
+    const session = getSession(activeDocumentId);
+
+    if (!session) {
+      throw new Error(
+        "Could not find the active PDF editing session."
+      );
+    }
+
+    // Generate the edited PDF using the same export service.
+    const pdfBytes = await createEditedPdf({
+      file,
+      elements: session.elements ?? [],
+      removedPdfTexts: session.removedPdfTexts ?? [],
+      editedTexts: session.editedTexts ?? [],
+      editedOcrWords: session.editedOcrWords ?? [],
+      removedOcrWords: session.removedOcrWords ?? [],
+    });
+
+    // Create a URL for the generated PDF.
+    const blob = new Blob([pdfBytes], {
+      type: "application/pdf",
+    });
+
+    const newPreviewUrl = URL.createObjectURL(blob);
+
+    // Release the previous preview URL.
+    setPreviewUrl((previousUrl) => {
+      if (previousUrl) {
+        URL.revokeObjectURL(previousUrl);
+      }
+
+      return newPreviewUrl;
+    });
+
+    setShowPdfPreview(true);
+  } catch (error) {
+    console.error("PDF preview failed:", error);
+
+    setPreviewError(
+      error.message || "Unable to preview the edited PDF."
+    );
+  } finally {
+    setPreviewLoading(false);
+  }
+};
   // --------------------------------------------------
   // EDIT EXISTING PDF TEXT
   // --------------------------------------------------
@@ -368,7 +436,7 @@ const [signatureStorageError, setSignatureStorageError] = useState("");
     setActiveTool("select");
   };
 
-    // --------------------------------------------------
+  // --------------------------------------------------
   // PLACE SIGNATURE
   // --------------------------------------------------
 
@@ -408,10 +476,10 @@ const [signatureStorageError, setSignatureStorageError] = useState("");
       height: 40,
       rotation: 0,
       style: {
-  color: "#000000",
-  opacity: 1,
-  strokeWidth: 3,
-},
+        color: "#000000",
+        opacity: 1,
+        strokeWidth: 3,
+      },
     };
 
     addElement(tick);
@@ -429,151 +497,151 @@ const [signatureStorageError, setSignatureStorageError] = useState("");
 
     imageInputRef.current?.click();
   };
-const handleSignatureClick = () => {
-  if (!pdf) {
-    alert("Please open a PDF first.");
-    return;
-  }
-
-  setShowSignatureOptions(true);
-};
-
-const loadSavedSignatures = useCallback(async () => {
-  setSignatureStorageLoading(true);
-  setSignatureStorageError("");
-
-  try {
-    const signatures = await getSavedSignatures();
-    setSavedSignatures(signatures);
-  } catch (error) {
-    console.error("Could not load saved signatures:", error);
-    setSignatureStorageError("Could not load saved signatures.");
-  } finally {
-    setSignatureStorageLoading(false);
-  }
-}, []);
-
-useEffect(() => {
-  loadSavedSignatures();
-}, [loadSavedSignatures]);
-
-const handleSaveSignatureForReuse = async ({ name, dataUrl }) => {
-  try {
-    setSignatureStorageError("");
-
-    await saveSignature({ name, dataUrl });
-    await loadSavedSignatures();
-
-    // Return to the signature menu so the new signature
-    // can be selected for placement.
-    setShowSignaturePad(false);
-    setShowSignatureOptions(true);
-  } catch (error) {
-    console.error("Could not save signature:", error);
-    setSignatureStorageError(
-      error.message || "Could not save this signature."
-    );
-  }
-};
-
-const handleUseSavedSignature = (signature) => {
-  if (!signature?.dataUrl) return;
-
-  setPendingSignatureSrc(signature.dataUrl);
-  setShowSignatureOptions(false);
-  setActiveTool("signature-place");
-};
-
-const handleDeleteSavedSignature = async (signature) => {
-  const confirmed = window.confirm(
-    `Delete "${signature.name}" from your saved signatures?`
-  );
-
-  if (!confirmed) return;
-
-  try {
-    setSignatureStorageError("");
-
-    await deleteSavedSignature(signature.id);
-    await loadSavedSignatures();
-  } catch (error) {
-    console.error("Could not delete saved signature:", error);
-    setSignatureStorageError(
-      error.message || "Could not delete this signature."
-    );
-  }
-};
-
-const handleDrawnSignature = (signatureSrc) => {
-  setPendingSignatureSrc(signatureSrc);
-  setActiveTool("signature-place");
-  setShowSignaturePad(false);
-};
-const handleSignatureFileChange = (event) => {
-  const signatureFile = event.target.files?.[0];
-
-  // Allow the same file to be selected again later.
-  event.target.value = "";
-
-  if (!signatureFile) return;
-
-  if (!signatureFile.type.startsWith("image/")) {
-    alert("Please select a valid signature image.");
-    return;
-  }
-
-  const reader = new FileReader();
-
-  reader.onload = () => {
-    const source = reader.result;
-
-    if (typeof source !== "string") {
-      alert("Unable to read the signature image.");
+  const handleSignatureClick = () => {
+    if (!pdf) {
+      alert("Please open a PDF first.");
       return;
     }
 
-    const image = new Image();
+    setShowSignatureOptions(true);
+  };
 
-    image.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
+  const loadSavedSignatures = useCallback(async () => {
+    setSignatureStorageLoading(true);
+    setSignatureStorageError("");
 
-        const context = canvas.getContext("2d");
+    try {
+      const signatures = await getSavedSignatures();
+      setSavedSignatures(signatures);
+    } catch (error) {
+      console.error("Could not load saved signatures:", error);
+      setSignatureStorageError("Could not load saved signatures.");
+    } finally {
+      setSignatureStorageLoading(false);
+    }
+  }, []);
 
-        if (!context) {
-          alert("Unable to process the signature image.");
-          return;
-        }
+  useEffect(() => {
+    loadSavedSignatures();
+  }, [loadSavedSignatures]);
 
-        context.drawImage(image, 0, 0);
+  const handleSaveSignatureForReuse = async ({ name, dataUrl }) => {
+    try {
+      setSignatureStorageError("");
 
-        // Convert to PNG so PDF export can use the image.
-        const signatureSrc = canvas.toDataURL("image/png");
+      await saveSignature({ name, dataUrl });
+      await loadSavedSignatures();
 
-        setPendingSignatureSrc(signatureSrc);
-        setActiveTool("signature-place");
+      // Return to the signature menu so the new signature
+      // can be selected for placement.
+      setShowSignaturePad(false);
+      setShowSignatureOptions(true);
+    } catch (error) {
+      console.error("Could not save signature:", error);
+      setSignatureStorageError(
+        error.message || "Could not save this signature."
+      );
+    }
+  };
 
-      } catch (error) {
-        console.error("Signature conversion failed:", error);
-        alert("Unable to process the signature image.");
+  const handleUseSavedSignature = (signature) => {
+    if (!signature?.dataUrl) return;
+
+    setPendingSignatureSrc(signature.dataUrl);
+    setShowSignatureOptions(false);
+    setActiveTool("signature-place");
+  };
+
+  const handleDeleteSavedSignature = async (signature) => {
+    const confirmed = window.confirm(
+      `Delete "${signature.name}" from your saved signatures?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setSignatureStorageError("");
+
+      await deleteSavedSignature(signature.id);
+      await loadSavedSignatures();
+    } catch (error) {
+      console.error("Could not delete saved signature:", error);
+      setSignatureStorageError(
+        error.message || "Could not delete this signature."
+      );
+    }
+  };
+
+  const handleDrawnSignature = (signatureSrc) => {
+    setPendingSignatureSrc(signatureSrc);
+    setActiveTool("signature-place");
+    setShowSignaturePad(false);
+  };
+  const handleSignatureFileChange = (event) => {
+    const signatureFile = event.target.files?.[0];
+
+    // Allow the same file to be selected again later.
+    event.target.value = "";
+
+    if (!signatureFile) return;
+
+    if (!signatureFile.type.startsWith("image/")) {
+      alert("Please select a valid signature image.");
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const source = reader.result;
+
+      if (typeof source !== "string") {
+        alert("Unable to read the signature image.");
+        return;
       }
+
+      const image = new Image();
+
+      image.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+
+          const context = canvas.getContext("2d");
+
+          if (!context) {
+            alert("Unable to process the signature image.");
+            return;
+          }
+
+          context.drawImage(image, 0, 0);
+
+          // Convert to PNG so PDF export can use the image.
+          const signatureSrc = canvas.toDataURL("image/png");
+
+          setPendingSignatureSrc(signatureSrc);
+          setActiveTool("signature-place");
+
+        } catch (error) {
+          console.error("Signature conversion failed:", error);
+          alert("Unable to process the signature image.");
+        }
+      };
+
+      image.onerror = () => {
+        alert("Unable to load the signature image.");
+      };
+
+      image.src = source;
     };
 
-    image.onerror = () => {
-      alert("Unable to load the signature image.");
+    reader.onerror = () => {
+      alert("Unable to read the signature file.");
     };
 
-    image.src = source;
+    reader.readAsDataURL(signatureFile);
   };
-
-  reader.onerror = () => {
-    alert("Unable to read the signature file.");
-  };
-
-  reader.readAsDataURL(signatureFile);
-};
 
   // ADD IMAGE TO CURRENT PDF PAGE
 
@@ -696,14 +764,26 @@ const handleSignatureFileChange = (event) => {
 
               context.drawImage(image, 0, 0);
 
+              const maxWidth = 400;
+              const maxHeight = 300;
+
+              const originalWidth = image.naturalWidth;
+              const originalHeight = image.naturalHeight;
+
+              const resizeRatio = Math.min(
+                maxWidth / originalWidth,
+                maxHeight / originalHeight,
+                1
+              );
+
               const newImage = createImageElement({
                 id: crypto.randomUUID(),
                 pageNumber: currentPage,
                 src: canvas.toDataURL("image/png"),
                 x: 100,
                 y: 100,
-                width: 200,
-                height: 150,
+                width: Math.round(originalWidth * resizeRatio),
+                height: Math.round(originalHeight * resizeRatio),
               });
 
               addElement(newImage);
@@ -997,143 +1077,228 @@ const handleSignatureFileChange = (event) => {
         className="hidden"
         onChange={handleImageFileChange}
       />
-<input
-  ref={signatureInputRef}
-  type="file"
-  accept="image/*"
-  className="hidden"
-  onChange={handleSignatureFileChange}
-/>
+      <input
+        ref={signatureInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleSignatureFileChange}
+      />
 
-{showSignatureOptions && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-gray-900">
-          Add Signature
-        </h2>
+      {showSignatureOptions && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-gray-900">
+                Add Signature
+              </h2>
 
-        <button
-          type="button"
-          onClick={() => setShowSignatureOptions(false)}
-          className="rounded-md px-3 py-1 text-gray-500 hover:bg-gray-100"
-          aria-label="Close signature dialog"
-        >
-          ✕
-        </button>
-      </div>
+              <button
+                type="button"
+                onClick={() => setShowSignatureOptions(false)}
+                className="rounded-md px-3 py-1 text-gray-500 hover:bg-gray-100"
+                aria-label="Close signature dialog"
+              >
+                ✕
+              </button>
+            </div>
 
-      {signatureStorageError && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {signatureStorageError}
-        </p>
-      )}
+            {signatureStorageError && (
+              <p role="alert" className="mt-3 text-sm text-red-600">
+                {signatureStorageError}
+              </p>
+            )}
 
-      <div className="mt-4 flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setShowSignatureOptions(false);
-            setShowSignaturePad(true);
-          }}
-          className="rounded-md bg-blue-600 px-4 py-3 text-white hover:bg-blue-700"
-        >
-          + Draw New Signature
-        </button>
+            <div className="mt-4 flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSignatureOptions(false);
+                  setShowSignaturePad(true);
+                }}
+                className="rounded-md bg-blue-600 px-4 py-3 text-white hover:bg-blue-700"
+              >
+                + Draw New Signature
+              </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowSignatureOptions(false);
-            signatureInputRef.current?.click();
-          }}
-          className="rounded-md border border-gray-300 px-4 py-3 hover:bg-gray-50"
-        >
-          Upload Signature Image
-        </button>
-      </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSignatureOptions(false);
+                  signatureInputRef.current?.click();
+                }}
+                className="rounded-md border border-gray-300 px-4 py-3 hover:bg-gray-50"
+              >
+                Upload Signature Image
+              </button>
+            </div>
 
-      <div className="mt-6 border-t border-gray-200 pt-4">
-        <h3 className="text-sm font-semibold text-gray-900">
-          Saved Signatures
-        </h3>
+            <div className="mt-6 border-t border-gray-200 pt-4">
+              <h3 className="text-sm font-semibold text-gray-900">
+                Saved Signatures
+              </h3>
 
-        <p className="mt-1 text-xs text-gray-500">
-          Select a saved signature to place it on the current PDF.
-        </p>
-
-        {signatureStorageLoading && (
-          <p className="mt-3 text-sm text-gray-500">
-            Loading saved signatures...
-          </p>
-        )}
-
-        {!signatureStorageLoading &&
-          savedSignatures.length === 0 && (
-            <p className="mt-3 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-              No saved signatures yet. Draw a signature and choose
-              "Save for Reuse" to keep it here.
-            </p>
-          )}
-
-        <div className="mt-3 space-y-3">
-          {savedSignatures.map((signature) => (
-            <div
-              key={signature.id}
-              className="rounded-lg border border-gray-200 p-3"
-            >
-              <p className="mb-2 truncate text-sm font-medium text-gray-800">
-                {signature.name}
+              <p className="mt-1 text-xs text-gray-500">
+                Select a saved signature to place it on the current PDF.
               </p>
 
-              <div className="flex h-20 items-center justify-center overflow-hidden rounded-md bg-gray-50">
-                <img
-                  src={signature.dataUrl}
-                  alt={signature.name}
-                  className="max-h-full max-w-full object-contain"
-                />
-              </div>
+              {signatureStorageLoading && (
+                <p className="mt-3 text-sm text-gray-500">
+                  Loading saved signatures...
+                </p>
+              )}
 
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleUseSavedSignature(signature)}
-                  className="flex-1 rounded-md bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700"
-                >
-                  Use Signature
-                </button>
+              {!signatureStorageLoading &&
+                savedSignatures.length === 0 && (
+                  <p className="mt-3 rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+                    No saved signatures yet. Draw a signature and choose
+                    "Save for Reuse" to keep it here.
+                  </p>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => handleDeleteSavedSignature(signature)}
-                  className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
-                >
-                  Delete
-                </button>
+              <div className="mt-3 space-y-3">
+                {savedSignatures.map((signature) => (
+                  <div
+                    key={signature.id}
+                    className="rounded-lg border border-gray-200 p-3"
+                  >
+                    <p className="mb-2 truncate text-sm font-medium text-gray-800">
+                      {signature.name}
+                    </p>
+
+                    <div className="flex h-20 items-center justify-center overflow-hidden rounded-md bg-gray-50">
+                      <img
+                        src={signature.dataUrl}
+                        alt={signature.name}
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </div>
+
+                    <div className="mt-3 flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleUseSavedSignature(signature)}
+                        className="flex-1 rounded-md bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700"
+                      >
+                        Use Signature
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSavedSignature(signature)}
+                        className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-          ))}
+
+            <button
+              type="button"
+              onClick={() => setShowSignatureOptions(false)}
+              className="mt-5 w-full rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+
+      {showSignaturePad && (
+        <SignaturePad
+          onSave={handleDrawnSignature}
+          onSaveForReuse={handleSaveSignatureForReuse}
+          onCancel={() => setShowSignaturePad(false)}
+        />
+      )}
+
+      {/* PDF PREVIEW MODAL */}
+{showPdfPreview && previewUrl && (
+  <div className="fixed inset-0 z-100 flex flex-col bg-black/70 p-3 sm:p-6">
+    <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+      {/* Preview Header */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="font-semibold text-gray-900">
+            PDF Preview
+          </h2>
+          <p className="truncate text-xs text-gray-500">
+            {file?.name
+              ? `${file.name.replace(/\.pdf$/i, "")}-edited.pdf`
+              : "Edited PDF"}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const link = document.createElement("a");
+              link.href = previewUrl;
+              link.download = `${file?.name?.replace(/\.pdf$/i, "") || "document"}-edited.pdf`;
+              link.click();
+            }}
+            className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Download
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowPdfPreview(false)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+          >
+            Close
+          </button>
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShowSignatureOptions(false)}
-        className="mt-5 w-full rounded-md px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
-      >
-        Close
-      </button>
+      {/* Generated PDF */}
+      <div className="min-h-0 flex-1 bg-gray-200">
+        <iframe
+          key={previewUrl}
+          src={previewUrl}
+          title="Edited PDF Preview"
+          className="h-full w-full border-0"
+        />
+      </div>
     </div>
   </div>
 )}
 
+{previewLoading && (
+  <div className="fixed inset-0 z-110 flex items-center justify-center bg-black/40">
+    <div className="rounded-xl bg-white px-6 py-5 text-center shadow-xl">
+      <p className="font-medium text-gray-800">
+        Preparing PDF preview...
+      </p>
+      <p className="mt-1 text-sm text-gray-500">
+        Applying your edits. Please wait.
+      </p>
+    </div>
+  </div>
+)}
 
-{showSignaturePad && (
-  <SignaturePad
-    onSave={handleDrawnSignature}
-    onSaveForReuse={handleSaveSignatureForReuse}
-    onCancel={() => setShowSignaturePad(false)}
-  />
+{previewError && (
+  <div
+    role="alert"
+    className="fixed bottom-5 right-5 z-120 max-w-md rounded-lg border border-red-200 bg-white p-4 shadow-lg"
+  >
+    <p className="text-sm text-red-700">
+      {previewError}
+    </p>
+    <button
+      type="button"
+      onClick={() => setPreviewError("")}
+      className="mt-2 text-sm font-medium text-gray-600 underline"
+    >
+      Dismiss
+    </button>
+  </div>
 )}
       {/* HEADER */}
 
@@ -1145,6 +1310,7 @@ const handleSignatureFileChange = (event) => {
         onDownload={handleDownloadPdf}
         onRecognizeText={handleRecognizeText}
         ocrLoading={ocrLoading}
+        onPreview={handlePreviewPdf}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -1221,7 +1387,7 @@ const handleSignatureFileChange = (event) => {
             )}
           </div>
           {/* EDITOR WORKSPACE */}
-          <EditorWorkspace 
+          <EditorWorkspace
             pdf={pdf}
             currentPage={currentPage}
             scale={scale}
