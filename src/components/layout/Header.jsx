@@ -7,6 +7,7 @@ function Header({
   onRecognizeText,
   onPreview,
   ocrLoading = false,
+  onSaveAs,
 }) {
   const multipleInputRef = useRef(null);
 
@@ -50,7 +51,7 @@ function Header({
           type="button"
           disabled={!pdf || ocrLoading}
           onClick={onRecognizeText}
-          className="rounded-lg bg-amber-500 px-3 py-2 text-sm text-white disabled:opacity-50"
+          className="rounded-lg cursor-pointer bg-amber-500 px-3 py-2 text-sm text-white disabled:opacity-50"
         >
           {ocrLoading
             ? "Recognizing..."
@@ -61,16 +62,23 @@ function Header({
           type="button"
           disabled={!pdf}
           onClick={onPreview}
-          className="rounded-lg bg-gray-700 px-3 py-2 text-sm text-white transition hover:bg-gray-800 disabled:opacity-50"
+          className="rounded-lg cursor-pointer bg-gray-700 px-3 py-2 text-sm text-white transition hover:bg-gray-800 disabled:opacity-50"
         >
           Preview PDF
         </button>
-
+<button
+          type="button"
+          disabled={!pdf}
+         onClick={onSaveAs}
+          className="rounded-lg cursor-pointer bg-emerald-600 px-3 py-2 text-sm text-white transition hover:bg-emerald-700 disabled:opacity-50"
+        >
+          Save as New
+        </button>
         <button
           type="button"
           disabled={!pdf}
           onClick={onDownload}
-          className="rounded-lg bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50"
+          className="rounded-lg cursor-pointer bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50"
         >
           Download PDF
         </button>

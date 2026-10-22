@@ -16,6 +16,7 @@ import { saveSignature, getSavedSignatures, deleteSavedSignature, } from "../sto
 import {
   createEditedPdf,
   downloadPdf,
+  savePdfAs
 } from "../services/pdf/pdfWriter";
 
 
@@ -253,6 +254,39 @@ const handlePreviewPdf = async () => {
     );
   } finally {
     setPreviewLoading(false);
+  }
+};
+
+const handleSaveAs = async () => {
+  if (!file || !activeDocumentId) {
+    alert("Please open a PDF first.");
+    return;
+  }
+
+  try {
+    saveCurrentDocumentState();
+
+    const session = getSession(activeDocumentId);
+    if (!session) {
+      throw new Error("Could not find the active PDF editing session.");
+    }
+
+    const pdfBytes = await createEditedPdf({
+      file,
+      elements: session.elements ?? [],
+      removedPdfTexts: session.removedPdfTexts ?? [],
+      editedTexts: session.editedTexts ?? [],
+      editedOcrWords: session.editedOcrWords ?? [],
+      removedOcrWords: session.removedOcrWords ?? [],
+    });
+
+    const baseName = file.name.replace(/\.pdf$/i, "");
+    const suggestedName = `${baseName}-edited.pdf`;
+
+    await savePdfAs(pdfBytes, suggestedName);   // ← uses the new function
+  } catch (error) {
+    console.error("Save As failed:", error);
+    alert(error.message || "Unable to save the PDF.");
   }
 };
   // --------------------------------------------------
@@ -1311,6 +1345,7 @@ const handlePreviewPdf = async () => {
         onRecognizeText={handleRecognizeText}
         ocrLoading={ocrLoading}
         onPreview={handlePreviewPdf}
+        onSaveAs={handleSaveAs}
       />
 
       <div className="flex min-h-0 flex-1">

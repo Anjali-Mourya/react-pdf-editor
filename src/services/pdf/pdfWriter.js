@@ -1009,3 +1009,56 @@ export async function downloadPdf(
     URL.revokeObjectURL(url);
   }, 1000);
 }
+export async function savePdfAs(
+  pdfBytes,
+  suggestedName = "edited-document.pdf"
+) {
+  // Modern way – real “Save As” dialog (Chrome, Edge, Opera)
+  if ("showSaveFilePicker" in window) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName,
+        types: [
+          {
+            description: "PDF Document",
+            accept: {
+              "application/pdf": [".pdf"],
+            },
+          },
+        ],
+      });
+
+      const writable = await handle.createWritable();
+      await writable.write(pdfBytes);
+      await writable.close();
+      return;
+    } catch (err) {
+      // User cancelled the dialog
+      if (err.name === "AbortError") return;
+
+      console.warn(
+        "showSaveFilePicker failed, falling back to download",
+        err
+      );
+    }
+  }
+
+  // Fallback for Firefox, Safari and older browsers
+  const blob = new Blob([pdfBytes], {
+    type: "application/pdf",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = suggestedName;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
