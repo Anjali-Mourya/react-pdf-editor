@@ -1,5 +1,11 @@
 import { useRef } from "react";
-
+import {
+FilePlus2,
+ScanText,
+Eye,
+Files,
+Download,
+} from "lucide-react";
 function Header({
   onFilesSelect,
   pdf,
@@ -10,6 +16,10 @@ function Header({
   onSaveAs,
 }) {
   const multipleInputRef = useRef(null);
+  const buttonClass =
+  "inline-flex items-center cursor-pointer justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 hover:border-gray-300 disabled:cursor-not-allowed disabled:opacity-50";
+
+const iconClass = "h-4 w-4 shrink-0 text-gray-600";
 
   return (
     <header className="flex h-16 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-5">
@@ -42,8 +52,9 @@ function Header({
           onClick={() =>
             multipleInputRef.current?.click()
           }
-          className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700"
+           className={buttonClass}
         >
+           <FilePlus2 className={iconClass} />
           Choose PDF
         </button>
 
@@ -51,8 +62,9 @@ function Header({
           type="button"
           disabled={!pdf || ocrLoading}
           onClick={onRecognizeText}
-          className="rounded-lg cursor-pointer bg-amber-500 px-3 py-2 text-sm text-white disabled:opacity-50"
+         className={buttonClass}
         >
+          <ScanText className={iconClass} />
           {ocrLoading
             ? "Recognizing..."
             : "Recognize Text (OCR)"}
@@ -62,24 +74,27 @@ function Header({
           type="button"
           disabled={!pdf}
           onClick={onPreview}
-          className="rounded-lg cursor-pointer bg-gray-700 px-3 py-2 text-sm text-white transition hover:bg-gray-800 disabled:opacity-50"
+          className={buttonClass}
         >
+           <Eye className={iconClass} />
           Preview PDF
         </button>
 <button
           type="button"
           disabled={!pdf}
          onClick={onSaveAs}
-          className="rounded-lg cursor-pointer bg-emerald-600 px-3 py-2 text-sm text-white transition hover:bg-emerald-700 disabled:opacity-50"
+          className={buttonClass}
         >
+           <Files className={iconClass} />
           Save as New
         </button>
         <button
           type="button"
           disabled={!pdf}
           onClick={onDownload}
-          className="rounded-lg cursor-pointer bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50"
+         className={buttonClass}
         >
+          <Download className={iconClass} />
           Download PDF
         </button>
       </div>

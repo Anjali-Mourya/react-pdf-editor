@@ -7,6 +7,7 @@ function LeftSidebar({
   pdf,
   currentPage,
   onPageSelect,
+  pageOrder = [],
 }) {
   return (
     <aside className="flex w-60 shrink-0 flex-col overflow-hidden border-r border-gray-200 bg-gray-50">
@@ -73,7 +74,7 @@ function LeftSidebar({
                         {document.file.name}
                       </span>
                       <span className="mt-1 block text-[11px] text-gray-500">
-                        {document.pdf.numPages} pages
+                       {isActive ? pageOrder.length : document.pdf.numPages} pages
                       </span>
                     </span>
                   </button>
@@ -104,28 +105,40 @@ function LeftSidebar({
           )}
         </div>
 
-        {!pdf ? (
-          <div className="flex h-40 items-center justify-center px-4 text-center">
-            <p className="text-sm text-gray-400">
-              Select a PDF to view its pages
-            </p>
-          </div>
-        ) : (
-          <div className="p-3">
-            {Array.from(
-              { length: pdf.numPages },
-              (_, index) => index + 1
-            ).map((pageNumber) => (
-              <PageThumbnail
-                key={`${activeDocumentId}-${pageNumber}`}
-                pdf={pdf}
-                pageNumber={pageNumber}
-                selected={currentPage === pageNumber}
-                onClick={onPageSelect}
-              />
-            ))}
-          </div>
-        )}
+       
+{!pdf ? (
+  <div className="flex h-40 items-center justify-center px-4 text-center">
+    <p className="text-sm text-gray-400">
+      Select a PDF to view its pages
+    </p>
+  </div>
+) : (
+  <div className="p-3">
+    {(pageOrder.length > 0
+      ? pageOrder
+      : Array.from({ length: pdf.numPages }, (_, index) => ({
+          id: `page-${index}`,
+          sourcePageIndex: index,
+          rotation: 0,
+        }))
+    ).map((item, index) => {
+      const sourcePageNumber = item.sourcePageIndex + 1;
+
+      return (
+        <PageThumbnail
+          key={item.id}
+          pdf={pdf}
+          pageNumber={sourcePageNumber}
+          displayPageNumber={index + 1}
+          rotation={item.rotation ?? 0}
+          selected={currentPage === sourcePageNumber}
+          onClick={onPageSelect}
+        />
+      );
+    })}
+  </div>
+)}
+
       </div>
     </aside>
   );

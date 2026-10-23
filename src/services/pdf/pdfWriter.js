@@ -617,7 +617,7 @@ return;
   // Text elements
   if (type === "text") {
     const fontSize = Number(style.fontSize) || 18;
-    const content = String(element.text ?? "");
+    const content = String(element.text ?? "").replace(/\r\n?/g, "\n");
     const font = getEditorFont(pdfFonts, style);
 
     const backgroundColor = style.backgroundColor;
@@ -638,7 +638,12 @@ return;
       });
     }
 
-    const textWidth = font.widthOfTextAtSize(content, fontSize);
+    const textWidth = Math.max(
+  0,
+  ...content.split("\n").map((line) =>
+    font.widthOfTextAtSize(line, fontSize)
+  )
+);
 
     let textX = box.x;
 
@@ -785,7 +790,6 @@ async function drawEditorImage(pdfDoc, page, element) {
 // --------------------------------------------------
 // Create edited PDF
 // --------------------------------------------------
-
 export async function createEditedPdf({
   file,
   removedPdfTexts = [],
@@ -793,6 +797,7 @@ export async function createEditedPdf({
   elements = [],
   editedOcrWords = [],
   removedOcrWords = [],
+  pageOrder = null,
 }) {
   if (!file) {
     throw new Error("Please open a PDF first.");
@@ -980,6 +985,77 @@ page.drawText(replacement, {
     }
   }
 
+   // 5. Apply page management operations after all existing
+  // edits have been applied to their original pages.
+  //
+  // Each entry uses a zero-based sourcePageIndex:
+  // { sourcePageIndex: 2, rotation: 90 }
+  //
+  // Repeated sourcePageIndex values duplicate a page.
+  // The order of entries determines the exported page order.
+
+  if (pageOrder !== null) {
+    if (!Array.isArray(pageOrder) || pageOrder.length === 0) {
+      throw new Error(
+        "The PDF must contain at least one page."
+      );
+    }
+
+    const sourcePages = pdfDoc.getPages();
+
+    for (const item of pageOrder) {
+      const sourcePageIndex = Number(item.sourcePageIndex);
+
+      if (
+        !Number.isInteger(sourcePageIndex) ||
+        sourcePageIndex < 0 ||
+        sourcePageIndex >= sourcePages.length
+      ) {
+        throw new Error(
+          "A page operation refers to an invalid source page."
+        );
+      }
+
+      const rotation = Number(item.rotation ?? 0);
+
+      if (
+        !Number.isFinite(rotation) ||
+        rotation % 90 !== 0
+      ) {
+        throw new Error(
+          "Page rotation must be a multiple of 90 degrees."
+        );
+      }
+    }
+
+    const managedPdf = await PDFDocument.create();
+
+    const copiedPages = await managedPdf.copyPages(
+      pdfDoc,
+      pageOrder.map((item) => Number(item.sourcePageIndex))
+    );
+
+    copiedPages.forEach((page, index) => {
+      const requestedRotation = Number(
+        pageOrder[index].rotation ?? 0
+      );
+
+      const existingRotation = page.getRotation().angle;
+
+      const finalRotation =
+        ((existingRotation + requestedRotation) % 360 + 360) %
+        360;
+
+      page.setRotation(degrees(finalRotation));
+
+      managedPdf.addPage(page);
+    });
+
+    return await managedPdf.save();
+  }
+
+  // Preserve the existing export behavior when page
+  // management has not been used.
   return await pdfDoc.save();
 }
 

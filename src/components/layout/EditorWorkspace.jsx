@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import PdfViewer from "../pdf/PdfViewer";
 import EditorCanvas from "../editor/EditorCanvas";
@@ -22,6 +22,8 @@ function EditorWorkspace({
   onUpdateElement,
     pendingSignatureSrc,
       regionCaptureRef,
+      selectedPdfTexts = [],
+onSelectPdfTexts,
   onPlaceSignature,
   onPlaceTick,
   onEditPdfText,
@@ -48,14 +50,6 @@ function EditorWorkspace({
   const handleWorkspaceClick = (
     event,
   ) => {
-    /*
-     * Only the actual gray workspace background
-     * should clear the current selection.
-     *
-     * Clicking the PDF, text, or editor element
-     * should not clear the selection.
-     */
-
     if (
       event.target !==
       event.currentTarget
@@ -72,11 +66,9 @@ function EditorWorkspace({
   // PDF PAGE SIZE
   // --------------------------------------------------
 
-  const handlePageSizeChange = (
-    size,
-  ) => {
-    setPageSize(size);
-  };
+const handlePageSizeChange = useCallback((size) => {
+  setPageSize(size);
+}, []);
 
   // --------------------------------------------------
   // RENDER
@@ -84,11 +76,9 @@ function EditorWorkspace({
 
   return (
     <main
-      className="flex min-w-0 flex-1 items-center justify-center overflow-auto bg-gray-100 p-8"
-      onClick={
-        handleWorkspaceClick
-      }
-    >
+  className="flex min-w-0 min-h-0 flex-1 items-start justify-center overflow-auto bg-gray-100 p-4"
+  onClick={handleWorkspaceClick}
+>
       {!pdf ? (
         // --------------------------------------------------
         // EMPTY STATE
@@ -184,6 +174,9 @@ function EditorWorkspace({
             onEditOcrWord={onEditOcrWord}
             onRemoveOcrWord={onRemoveOcrWord}
              regionCaptureRef={regionCaptureRef}
+             activeTool={activeTool}
+selectedPdfTexts={selectedPdfTexts}
+onSelectPdfTexts={onSelectPdfTexts}
           />
         </EditorCanvas>
       )}

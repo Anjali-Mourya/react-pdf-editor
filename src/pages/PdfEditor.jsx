@@ -5,7 +5,7 @@ import RightToolbar from "../components/layout/RightToolbar";
 import EditorWorkspace from "../components/layout/EditorWorkspace";
 import BottomToolbar from "../components/layout/BottomToolbar";
 import PropertiesPanel from "../components/panels/PropertiesPanel";
-
+import ManagePagesModal from "../components/editor/ManagePagesModal";
 import usePdf from "../hooks/usePdf";
 import useEditorStore from "../store/editorStore";
 import useKeyboardShortcuts from "../hooks/useKeyBoardShortcuts";
@@ -76,6 +76,9 @@ function PdfEditor() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
+  const [showManagePages, setShowManagePages] = useState(false);
+  const [pageOrder, setPageOrder] = useState([]);
+  const pageOrdersByDocumentRef = useRef(new Map());
   const [pendingSignatureSrc, setPendingSignatureSrc] = useState(null);
   const viewSettingsRef = useRef(new Map());
   const imageInputRef = useRef(null);
@@ -83,9 +86,9 @@ function PdfEditor() {
   const ocrActionRef = useRef(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [showPdfPreview, setShowPdfPreview] = useState(false);
-const [previewUrl, setPreviewUrl] = useState("");
-const [previewLoading, setPreviewLoading] = useState(false);
-const [previewError, setPreviewError] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
   const [eraserColor, setEraserColor] = useState("#FFFFFF");
   const mergeInputRef = useRef(null);
   const [mergeFiles, setMergeFiles] = useState([]);
@@ -113,12 +116,12 @@ const [previewError, setPreviewError] = useState("");
     setSelectedElementId(elementId);
   };
   useEffect(() => {
-  return () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-  };
-}, [previewUrl]);
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
 
   const handleSelectPdfText = (text) => {
     if (text) {
@@ -128,6 +131,37 @@ const [previewError, setPreviewError] = useState("");
 
     selectPdfText(text);
   };
+  useEffect(() => {
+    if (!activeDocumentId || !pdf?.numPages) {
+      setPageOrder([]);
+      return;
+    }
+
+    const savedPageOrder =
+      pageOrdersByDocumentRef.current.get(activeDocumentId);
+
+    if (savedPageOrder) {
+      setPageOrder(savedPageOrder);
+      return;
+    }
+
+    const initialPageOrder = Array.from(
+      { length: pdf.numPages },
+      (_, index) => ({
+        id: crypto.randomUUID(),
+        sourcePageIndex: index,
+        rotation: 0,
+      })
+    );
+
+    pageOrdersByDocumentRef.current.set(
+      activeDocumentId,
+      initialPageOrder
+    );
+
+    setPageOrder(initialPageOrder);
+  }, [activeDocumentId, pdf?.numPages]);
+
 
   const handleClearSelection = () => {
     setSelectedElementId(null);
@@ -178,7 +212,12 @@ const [previewError, setPreviewError] = useState("");
       if (!session) {
         throw new Error("Could not find the active PDF editing session.");
       }
+console.log("EXPORT ELEMENTS:", session?.elements);
 
+console.log(
+  "EXPORTED TEXT ELEMENTS:",
+  (session?.elements ?? []).filter((element) => element.type === "text")
+);
       const pdfBytes = await createEditedPdf({
         file,
 
@@ -188,6 +227,9 @@ const [previewError, setPreviewError] = useState("");
 
         editedOcrWords: session.editedOcrWords ?? [],
         removedOcrWords: session.removedOcrWords ?? [],
+        pageOrder:
+          pageOrdersByDocumentRef.current.get(activeDocumentId) ??
+          pageOrder,
       });
 
       const baseName = file.name.replace(/\.pdf$/i, "");
@@ -198,97 +240,111 @@ const [previewError, setPreviewError] = useState("");
       alert("Unable to export the PDF. Check the browser console for details.");
     }
   };
-const handlePreviewPdf = async () => {
-  if (!file || !activeDocumentId) {
-    alert("Please open a PDF first.");
-    return;
-  }
-
-  setPreviewLoading(true);
-  setPreviewError("");
-
-  try {
-    // Save the current editing session.
-    saveCurrentDocumentState();
-
-    const session = getSession(activeDocumentId);
-
-    if (!session) {
-      throw new Error(
-        "Could not find the active PDF editing session."
-      );
+  const handlePreviewPdf = async () => {
+    if (!file || !activeDocumentId) {
+      alert("Please open a PDF first.");
+      return;
     }
 
-    // Generate the edited PDF using the same export service.
-    const pdfBytes = await createEditedPdf({
-      file,
-      elements: session.elements ?? [],
-      removedPdfTexts: session.removedPdfTexts ?? [],
-      editedTexts: session.editedTexts ?? [],
-      editedOcrWords: session.editedOcrWords ?? [],
-      removedOcrWords: session.removedOcrWords ?? [],
-    });
+    setPreviewLoading(true);
+    setPreviewError("");
 
-    // Create a URL for the generated PDF.
-    const blob = new Blob([pdfBytes], {
-      type: "application/pdf",
-    });
+    try {
+      // Save the current editing session.
+      saveCurrentDocumentState();
 
-    const newPreviewUrl = URL.createObjectURL(blob);
+      const session = getSession(activeDocumentId);
 
-    // Release the previous preview URL.
-    setPreviewUrl((previousUrl) => {
-      if (previousUrl) {
-        URL.revokeObjectURL(previousUrl);
+      if (!session) {
+        throw new Error(
+          "Could not find the active PDF editing session."
+        );
+      }
+      console.log("EXPORT ELEMENTS:", session?.elements);
+
+console.log(
+  "EXPORTED TEXT ELEMENTS:",
+  (session?.elements ?? []).filter((element) => element.type === "text")
+);
+
+      // Generate the edited PDF using the same export service.
+      const pdfBytes = await createEditedPdf({
+
+        file,
+        elements: session.elements ?? [],
+        removedPdfTexts: session.removedPdfTexts ?? [],
+        editedTexts: session.editedTexts ?? [],
+        editedOcrWords: session.editedOcrWords ?? [],
+        removedOcrWords: session.removedOcrWords ?? [],
+        pageOrder:
+          pageOrdersByDocumentRef.current.get(activeDocumentId) ??
+          pageOrder,
+      });
+
+
+      // Create a URL for the generated PDF.
+      const blob = new Blob([pdfBytes], {
+        type: "application/pdf",
+      });
+
+      const newPreviewUrl = URL.createObjectURL(blob);
+
+      // Release the previous preview URL.
+      setPreviewUrl((previousUrl) => {
+        if (previousUrl) {
+          URL.revokeObjectURL(previousUrl);
+        }
+
+        return newPreviewUrl;
+      });
+
+      setShowPdfPreview(true);
+    } catch (error) {
+      console.error("PDF preview failed:", error);
+
+      setPreviewError(
+        error.message || "Unable to preview the edited PDF."
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleSaveAs = async () => {
+    if (!file || !activeDocumentId) {
+      alert("Please open a PDF first.");
+      return;
+    }
+
+    try {
+      saveCurrentDocumentState();
+
+      const session = getSession(activeDocumentId);
+      if (!session) {
+        throw new Error("Could not find the active PDF editing session.");
       }
 
-      return newPreviewUrl;
-    });
+      const pdfBytes = await createEditedPdf({
+        file,
+        elements: session.elements ?? [],
+        removedPdfTexts: session.removedPdfTexts ?? [],
+        editedTexts: session.editedTexts ?? [],
+        editedOcrWords: session.editedOcrWords ?? [],
+        removedOcrWords: session.removedOcrWords ?? [],
+        pageOrder:
+          pageOrdersByDocumentRef.current.get(activeDocumentId) ??
+          pageOrder,
+      });
 
-    setShowPdfPreview(true);
-  } catch (error) {
-    console.error("PDF preview failed:", error);
+      const baseName = file.name.replace(/\.pdf$/i, "");
+      const suggestedName = `${baseName}-edited.pdf`;
 
-    setPreviewError(
-      error.message || "Unable to preview the edited PDF."
-    );
-  } finally {
-    setPreviewLoading(false);
-  }
-};
-
-const handleSaveAs = async () => {
-  if (!file || !activeDocumentId) {
-    alert("Please open a PDF first.");
-    return;
-  }
-
-  try {
-    saveCurrentDocumentState();
-
-    const session = getSession(activeDocumentId);
-    if (!session) {
-      throw new Error("Could not find the active PDF editing session.");
+      await savePdfAs(pdfBytes, suggestedName);   // ← uses the new function
+    } catch (error) {
+      console.error("Save As failed:", error);
+      alert(error.message || "Unable to save the PDF.");
     }
-
-    const pdfBytes = await createEditedPdf({
-      file,
-      elements: session.elements ?? [],
-      removedPdfTexts: session.removedPdfTexts ?? [],
-      editedTexts: session.editedTexts ?? [],
-      editedOcrWords: session.editedOcrWords ?? [],
-      removedOcrWords: session.removedOcrWords ?? [],
-    });
-
-    const baseName = file.name.replace(/\.pdf$/i, "");
-    const suggestedName = `${baseName}-edited.pdf`;
-
-    await savePdfAs(pdfBytes, suggestedName);   // ← uses the new function
-  } catch (error) {
-    console.error("Save As failed:", error);
-    alert(error.message || "Unable to save the PDF.");
-  }
-};
+  };
   // --------------------------------------------------
   // EDIT EXISTING PDF TEXT
   // --------------------------------------------------
@@ -383,6 +439,7 @@ const handleSaveAs = async () => {
     );
 
     removeDocument(documentId);
+    pageOrdersByDocumentRef.current.delete(documentId);
 
     if (wasActive) {
       const nextDocument = remainingDocuments[0];
@@ -973,54 +1030,6 @@ const handleSaveAs = async () => {
     }
   };
 
-
-  const handleMergeFileSelect = (event) => {
-    const selectedFiles = Array.from(event.target.files ?? []);
-
-    const validFiles = selectedFiles.filter((selectedFile) => {
-      const isPdf =
-        selectedFile.type === "application/pdf" ||
-        selectedFile.name.toLowerCase().endsWith(".pdf");
-
-      return isPdf;
-    });
-
-    if (validFiles.length !== selectedFiles.length) {
-      setMergeError("Some files were skipped because they are not PDFs.");
-    } else {
-      setMergeError("");
-    }
-
-    setMergeFiles((previous) => {
-      const combined = [...previous];
-
-      validFiles.forEach((newFile) => {
-        const alreadyAdded = combined.some(
-          (existingFile) =>
-            existingFile.name === newFile.name &&
-            existingFile.size === newFile.size &&
-            existingFile.lastModified === newFile.lastModified
-        );
-
-        if (!alreadyAdded) combined.push(newFile);
-      });
-
-      return combined;
-    });
-
-    // Allows selecting the same files again if needed.
-    event.target.value = "";
-  };
-
-  const handleRemoveMergeFile = (indexToRemove) => {
-    setMergeFiles((previous) =>
-      previous.filter((_, index) => index !== indexToRemove)
-    );
-  };
-
-
-
-
   const handleMergePdfs = async () => {
     if (mergeFiles.length < 2 || merging) return;
 
@@ -1054,6 +1063,16 @@ const handleSaveAs = async () => {
           editedTexts: session?.editedTexts ?? [],
           editedOcrWords: session?.editedOcrWords ?? [],
           removedOcrWords: session?.removedOcrWords ?? [],
+          pageOrder:
+            pageOrdersByDocumentRef.current.get(document.id) ??
+            Array.from(
+              { length: document.pdf.numPages },
+              (_, index) => ({
+                id: `page-${index}`,
+                sourcePageIndex: index,
+                rotation: 0,
+              })
+            ),
         });
 
         editedFiles.push(
@@ -1251,89 +1270,104 @@ const handleSaveAs = async () => {
       )}
 
       {/* PDF PREVIEW MODAL */}
-{showPdfPreview && previewUrl && (
-  <div className="fixed inset-0 z-100 flex flex-col bg-black/70 p-3 sm:p-6">
-    <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-      {/* Preview Header */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
-        <div className="min-w-0">
-          <h2 className="font-semibold text-gray-900">
-            PDF Preview
-          </h2>
-          <p className="truncate text-xs text-gray-500">
-            {file?.name
-              ? `${file.name.replace(/\.pdf$/i, "")}-edited.pdf`
-              : "Edited PDF"}
+      {showPdfPreview && previewUrl && (
+        <div className="fixed inset-0 z-100 flex flex-col bg-black/70 p-3 sm:p-6">
+          <div className="mx-auto flex h-full w-full max-w-7xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+            {/* Preview Header */}
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3">
+              <div className="min-w-0">
+                <h2 className="font-semibold text-gray-900">
+                  PDF Preview
+                </h2>
+                <p className="truncate text-xs text-gray-500">
+                  {file?.name
+                    ? `${file.name.replace(/\.pdf$/i, "")}-edited.pdf`
+                    : "Edited PDF"}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const link = document.createElement("a");
+                    link.href = previewUrl;
+                    link.download = `${file?.name?.replace(/\.pdf$/i, "") || "document"}-edited.pdf`;
+                    link.click();
+                  }}
+                  className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                >
+                  Download
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPdfPreview(false)}
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {/* Generated PDF */}
+            <div className="min-h-0 flex-1 bg-gray-200">
+              <iframe
+                key={previewUrl}
+                src={previewUrl}
+                title="Edited PDF Preview"
+                className="h-full w-full border-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewLoading && (
+        <div className="fixed inset-0 z-110 flex items-center justify-center bg-black/40">
+          <div className="rounded-xl bg-white px-6 py-5 text-center shadow-xl">
+            <p className="font-medium text-gray-800">
+              Preparing PDF preview...
+            </p>
+            <p className="mt-1 text-sm text-gray-500">
+              Applying your edits. Please wait.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {previewError && (
+        <div
+          role="alert"
+          className="fixed bottom-5 right-5 z-120 max-w-md rounded-lg border border-red-200 bg-white p-4 shadow-lg"
+        >
+          <p className="text-sm text-red-700">
+            {previewError}
           </p>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              const link = document.createElement("a");
-              link.href = previewUrl;
-              link.download = `${file?.name?.replace(/\.pdf$/i, "") || "document"}-edited.pdf`;
-              link.click();
-            }}
-            className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            onClick={() => setPreviewError("")}
+            className="mt-2 text-sm font-medium text-gray-600 underline"
           >
-            Download
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowPdfPreview(false)}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
-          >
-            Close
+            Dismiss
           </button>
         </div>
-      </div>
+      )}
+      {showManagePages && pdf && activeDocumentId && (
+        <ManagePagesModal
+          pdf={pdf}
+          pageOrder={pageOrder}
+          onChange={(nextPageOrder) => {
+            pageOrdersByDocumentRef.current.set(
+              activeDocumentId,
+              nextPageOrder
+            );
 
-      {/* Generated PDF */}
-      <div className="min-h-0 flex-1 bg-gray-200">
-        <iframe
-          key={previewUrl}
-          src={previewUrl}
-          title="Edited PDF Preview"
-          className="h-full w-full border-0"
+            setPageOrder(nextPageOrder);
+          }}
+          onClose={() => setShowManagePages(false)}
         />
-      </div>
-    </div>
-  </div>
-)}
-
-{previewLoading && (
-  <div className="fixed inset-0 z-110 flex items-center justify-center bg-black/40">
-    <div className="rounded-xl bg-white px-6 py-5 text-center shadow-xl">
-      <p className="font-medium text-gray-800">
-        Preparing PDF preview...
-      </p>
-      <p className="mt-1 text-sm text-gray-500">
-        Applying your edits. Please wait.
-      </p>
-    </div>
-  </div>
-)}
-
-{previewError && (
-  <div
-    role="alert"
-    className="fixed bottom-5 right-5 z-120 max-w-md rounded-lg border border-red-200 bg-white p-4 shadow-lg"
-  >
-    <p className="text-sm text-red-700">
-      {previewError}
-    </p>
-    <button
-      type="button"
-      onClick={() => setPreviewError("")}
-      className="mt-2 text-sm font-medium text-gray-600 underline"
-    >
-      Dismiss
-    </button>
-  </div>
-)}
+      )}
       {/* HEADER */}
 
 
@@ -1360,6 +1394,7 @@ const handleSaveAs = async () => {
           pdf={pdf}
           currentPage={currentPage}
           onPageSelect={setCurrentPage}
+          pageOrder={pageOrder}
         />
 
         {/* MAIN EDITOR */}
@@ -1404,13 +1439,20 @@ const handleSaveAs = async () => {
                   type="button"
                   onClick={handleMergePdfs}
                   disabled={merging || mergeFiles.length < 2}
-                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-md cursor-pointer bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {merging
                     ? "Merging..."
                     : `Merge ${mergeFiles.length} PDFs`}
                 </button>
-
+                <button
+                  type="button"
+                  onClick={() => setShowManagePages(true)}
+                  disabled={!pdf || !activeDocumentId}
+                  className="rounded-md cursor-pointer border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Manage Pages
+                </button>
               </div>
             </div>
 

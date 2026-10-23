@@ -24,6 +24,7 @@ function PdfViewer({
   onSelectOcrWord,
   onEditOcrWord,
   onRemoveOcrWord,
+  
 }) {
   const [page, setPage] = useState(null);
   const [localOcrWords, setLocalOcrWords] = useState([]);
