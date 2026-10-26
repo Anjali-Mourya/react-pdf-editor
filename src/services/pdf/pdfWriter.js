@@ -614,78 +614,172 @@ return;
     return;
   }
 
-  // Text elements
-  if (type === "text") {
-    const fontSize = Number(style.fontSize) || 18;
-    const content = String(element.text ?? "").replace(/\r\n?/g, "\n");
-    const font = getEditorFont(pdfFonts, style);
+  
+if (type === "text") {
+  const fontSize = Math.max(1, Number(style.fontSize) || 18);
 
-    const backgroundColor = style.backgroundColor;
+  // Preserve explicit newlines and regular spaces.
+  const content = String(element.text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, "    ");
+
+  const font = getEditorFont(pdfFonts, style);
+  const padding = Math.max(0, Number(style.padding) || 0);
+  const availableWidth = Math.max(1, box.width - padding * 2);
+
+  const lineHeight = Math.max(
+    fontSize,
+    Number(style.lineHeight) || fontSize * 1.2
+  );
+
+  const textColor = getColor(style.color || "#111827");
+  const backgroundColor = style.backgroundColor;
+
+  if (
+    backgroundColor &&
+    backgroundColor !== "transparent" &&
+    backgroundColor !== "none"
+  ) {
+    page.drawRectangle({
+      x: box.x,
+      y: box.y,
+      width: box.width,
+      height: box.height,
+      color: getColor(backgroundColor),
+      opacity,
+      borderWidth: 0,
+    });
+  }
+
+  // Match the editor's textAlign property.
+  const alignment =
+    style.textAlign || style.align || "left";
+
+  const spaceWidth = font.widthOfTextAtSize(" ", fontSize);
+  const outputLines = [];
+
+  // Wrap text ourselves instead of letting pdf-lib wrap it.
+  // Space runs are measured separately, so repeated spaces
+  // do not depend on pdf-lib's automatic line layout.
+  for (const paragraph of content.split("\n")) {
+    const tokens = paragraph.match(/ +|[^ ]+/g) || [];
+    let lineTokens = [];
+    let lineWidth = 0;
+    let hasWord = false;
+
+    const finishLine = () => {
+      while (
+        lineTokens.length > 0 &&
+        /^ +$/.test(lineTokens[lineTokens.length - 1].text)
+      ) {
+        lineWidth -= lineTokens.pop().width;
+      }
+
+      outputLines.push({
+        tokens: lineTokens,
+        width: Math.max(0, lineWidth),
+      });
+
+      lineTokens = [];
+      lineWidth = 0;
+      hasWord = false;
+    };
+
+    for (const token of tokens) {
+      const isSpaces = /^ +$/.test(token);
+      const tokenWidth = isSpaces
+        ? spaceWidth * token.length
+        : font.widthOfTextAtSize(token, fontSize);
+
+      if (isSpaces) {
+        lineTokens.push({
+          text: token,
+          width: tokenWidth,
+          isSpaces: true,
+        });
+        lineWidth += tokenWidth;
+        continue;
+      }
+
+      if (
+        hasWord &&
+        lineWidth + tokenWidth > availableWidth
+      ) {
+        finishLine();
+      }
+
+      // Keep a long word intact, as far as possible.
+      lineTokens.push({
+        text: token,
+        width: tokenWidth,
+        isSpaces: false,
+      });
+
+      lineWidth += tokenWidth;
+      hasWord = true;
+    }
+
+    finishLine();
+  }
+
+  // Keep the vertical position that already worked for you.
+  const textY = box.y + box.height - fontSize - 8;
+
+  outputLines.forEach((line, index) => {
+    let textX = box.x + padding;
+
+    if (alignment === "center") {
+      textX += Math.max(
+        0,
+        (availableWidth - line.width) / 2
+      );
+    } else if (alignment === "right") {
+      textX += Math.max(
+        0,
+        availableWidth - line.width
+      );
+    }
+
+    const lineY = textY - index * lineHeight;
+    let cursorX = textX;
+
+    for (const token of line.tokens) {
+      if (token.isSpaces) {
+        // Advance the cursor without asking pdf-lib to draw
+        // or normalize the spaces.
+        cursorX += token.width;
+        continue;
+      }
+
+      page.drawText(token.text, {
+        x: cursorX,
+        y: lineY,
+        size: fontSize,
+        font,
+        color: textColor,
+        opacity,
+      });
+
+      cursorX += token.width;
+    }
 
     if (
-      backgroundColor &&
-      backgroundColor !== "transparent" &&
-      backgroundColor !== "none"
+      style.textDecoration === "underline" &&
+      line.width > 0
     ) {
-      page.drawRectangle({
-        x: box.x,
-        y: box.y,
-        width: box.width,
-        height: box.height,
-        color: getColor(backgroundColor),
+      page.drawLine({
+        start: { x: textX, y: lineY - 2 },
+        end: { x: textX + line.width, y: lineY - 2 },
+        thickness: Math.max(0.75, fontSize / 18),
+        color: textColor,
         opacity,
-        borderWidth: 0,
       });
     }
+  });
 
-    const textWidth = Math.max(
-  0,
-  ...content.split("\n").map((line) =>
-    font.widthOfTextAtSize(line, fontSize)
-  )
-);
+  return;
+}
 
-    let textX = box.x;
-
-    if (style.align === "center") {
-      textX += Math.max(0, (box.width - textWidth) / 2);
-    } else if (style.align === "right") {
-      textX += Math.max(0, box.width - textWidth);
-    }
-
-    const textY = box.y + box.height - fontSize - 8;
-
-    page.drawText(content, {
-      x: textX + 8,
-      y: textY,
-      size: fontSize,
-      font,
-      color: getColor(style.color || "#111827"),
-      maxWidth: Math.max(1, box.width - 16),
-      opacity,
-    });
-
-    if (style.textDecoration === "underline" && content.length > 0) {
-      const underlineX = textX + 8;
-      const underlineWidth = Math.min(
-        textWidth,
-        Math.max(0, box.width - 16)
-      );
-
-      if (underlineWidth > 0) {
-        page.drawLine({
-          start: { x: underlineX, y: textY - 2 },
-          end: {
-            x: underlineX + underlineWidth,
-            y: textY - 2,
-          },
-          thickness: Math.max(0.75, fontSize / 18),
-          color: getColor(style.color || "#111827"),
-          opacity,
-        });
-      }
-    }
-  }
 }
 
 // --------------------------------------------------
