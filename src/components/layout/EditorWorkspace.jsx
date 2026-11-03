@@ -4,45 +4,13 @@ import PdfViewer from "../pdf/PdfViewer";
 import EditorCanvas from "../editor/EditorCanvas";
 
 function EditorWorkspace({
-  pdf,
-  currentPage,
-  scale,
-  elements,
-  selectedElementId,
-  selectedPdfText,
-  removedPdfTexts,
-  editedTexts,
-  activeTool,
-  onSelectElement,
-  onSelectPdfText,
-  onDeleteElement,
-  onRemovePdfText,
-  onAddText,
-  onAddElement,
-  onUpdateElement,
-    pendingSignatureSrc,
-      regionCaptureRef,
-      selectedPdfTexts = [],
-onSelectPdfTexts,
-  onPlaceSignature,
-  onPlaceTick,
-  onEditPdfText,
-  ocrActionRef,
-  ocrWords,
-  selectedOcrWord,
-  editedOcrWords,
-  removedOcrWords,
-  onRecognizedOcrWords,
-  onSelectOcrWord,
-  onEditOcrWord,
-  onRemoveOcrWord,
+  pdf,currentPage,scale,elements,selectedElementId,selectedPdfText,removedPdfTexts,editedTexts,activeTool,onSelectElement,onSelectPdfText,
+  onDeleteElement,onRemovePdfText,onAddText,onAddElement,onUpdateElement,pendingSignatureSrc,regionCaptureRef,regionExtractRef,      selectedPdfTexts = [],onSelectPdfTexts, onPlaceSignature, onPlaceTick, onEditPdfText,ocrActionRef,ocrWords,selectedOcrWord,
+  editedOcrWords, removedOcrWords, onRecognizedOcrWords, onSelectOcrWord, onEditOcrWord, onRemoveOcrWord,onPdfCopyRegionChange,regionBackgroundCaptureRef,
   eraserColor = "#FFFFFF",
 }) {
   const [pageSize, setPageSize] =
     useState(null);
-
-
-
   // --------------------------------------------------
   // WORKSPACE BACKGROUND CLICK
   // --------------------------------------------------
@@ -136,6 +104,7 @@ const handlePageSizeChange = useCallback((size) => {
             onRemovePdfText
           }
           eraserColor={eraserColor}
+          onPdfCopyRegionChange={onPdfCopyRegionChange}
         >
           <PdfViewer
             pdf={pdf}
@@ -177,6 +146,8 @@ const handlePageSizeChange = useCallback((size) => {
              activeTool={activeTool}
 selectedPdfTexts={selectedPdfTexts}
 onSelectPdfTexts={onSelectPdfTexts}
+  regionExtractRef={regionExtractRef}
+  regionBackgroundCaptureRef={regionBackgroundCaptureRef}
           />
         </EditorCanvas>
       )}

@@ -11,6 +11,13 @@ function useKeyboardShortcuts({
   hasInternalClipboard,
   onUndo,
   onRedo,
+
+  // PDF region copy/paste
+  pdfCopyRegion,
+  activeTool,
+  hasCopiedPdfRegion,
+  onCopyPdfRegion,
+  onPastePdfRegion,
 }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -21,7 +28,7 @@ function useKeyboardShortcuts({
         activeElement?.tagName === "TEXTAREA" ||
         activeElement?.isContentEditable;
 
-      // Let the browser handle normal text-editing shortcuts.
+      // Preserve normal text-editing shortcuts.
       if (isTyping) return;
 
       const isMac = /Mac|iPhone|iPad/.test(
@@ -30,6 +37,10 @@ function useKeyboardShortcuts({
 
       const modifier = isMac ? event.metaKey : event.ctrlKey;
       const key = event.key.toLowerCase();
+      if (event.ctrlKey && event.key.toLowerCase() === "c") {
+  console.log("CTRL+C detected by keyboard hook");
+  console.log("Active tool:", activeTool);
+}
 
       if (!modifier) {
         if (
@@ -39,6 +50,7 @@ function useKeyboardShortcuts({
           event.preventDefault();
           onDelete?.(selectedElementId);
         }
+
         return;
       }
 
@@ -60,12 +72,34 @@ function useKeyboardShortcuts({
         return;
       }
 
+      // Ctrl+C: copy the PDF region when the region tool is active.
+      if (key === "c" && activeTool === "pdf-region-copy") {
+        if (!pdfCopyRegion) return;
+
+        event.preventDefault();
+        onCopyPdfRegion?.();
+        return;
+      }
+
+      // Ctrl+V: paste a copied PDF region when the region tool is active.
+      if (
+        key === "v" &&
+        activeTool === "pdf-region-copy" &&
+        hasCopiedPdfRegion
+      ) {
+        event.preventDefault();
+        onPastePdfRegion?.();
+        return;
+      }
+
+      // Preserve existing element-copy behavior.
       if (key === "c" && selectedElementId) {
         event.preventDefault();
         onCopy?.(selectedElementId);
         return;
       }
 
+      // Preserve existing element-paste behavior.
       if (key === "v" && hasInternalClipboard) {
         event.preventDefault();
         onPaste?.();
@@ -99,6 +133,11 @@ function useKeyboardShortcuts({
     hasInternalClipboard,
     onUndo,
     onRedo,
+    pdfCopyRegion,
+    activeTool,
+    hasCopiedPdfRegion,
+    onCopyPdfRegion,
+    onPastePdfRegion,
   ]);
 }
 

@@ -260,41 +260,29 @@ function ShapeGraphic({
   );
 }
 
-
-
 function EditorCanvas({
-  elements,
-  selectedElementId,
-  activeTool,
-  scale,
-  currentPage,
-  onSelect,
-  onDelete,
-  onAddText,
-  onAddElement,
-  onUpdateElement,
-    pendingSignatureSrc,
-  onPlaceSignature,
-  onPlaceTick,
-  selectedPdfText,
-  onSelectPdfText,
-  onRemovePdfText,
-    onRegionSelectionChange,
-  onRegionCopy,
-    eraserColor = "#FFFFFF",
-  children,
+  elements, selectedElementId,activeTool,scale,currentPage,onSelect,onDelete,onAddText,onAddElement,onUpdateElement,
+  pendingSignatureSrc,onPlaceSignature,onPlaceTick,selectedPdfText,onSelectPdfText,onRemovePdfText,onRegionSelectionChange,
+onPdfCopyRegionChange, eraserColor = "#FFFFFF", children,
 }) {
-  const [editingTextId, setEditingTextId] =
-    useState(null);
-
-  const [interaction, setInteraction] =
-    useState(null);
+  const [editingTextId, setEditingTextId] = useState(null);
+  const [interaction, setInteraction] = useState(null);
 const [regionSelection, setRegionSelection] = useState(null);
-  const dragStartedRef =
-    useRef(false);
+const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
+  const dragStartedRef = useRef(false);
+  const canvasRef =  useRef(null);
+//   useEffect(() => {
+//   const frame = requestAnimationFrame(() => {
+//     console.log("EDITOR CANVAS DIMENSIONS:", {
+//       scale,
+//       canvasRect: canvasRef.current?.getBoundingClientRect(),
+//       canvasOffsetWidth: canvasRef.current?.offsetWidth,
+//       canvasOffsetHeight: canvasRef.current?.offsetHeight,
+//     });
+//   });
 
-  const canvasRef =
-    useRef(null);
+//   return () => cancelAnimationFrame(frame);
+// }, [scale, currentPage]);
 
   const selectedElement =
     elements.find(
@@ -319,25 +307,30 @@ const [regionSelection, setRegionSelection] = useState(null);
   // --------------------------------------------------
 
 
+
 const handleAnnotationPointerDown = (event) => {
-const isAnnotationTool =
-  activeTool === "highlight" ||
-  activeTool === "erase";
+  const isAnnotationTool =
+    activeTool === "highlight" ||
+    activeTool === "erase";
 
-const isShape = isShapeTool(activeTool);
+  const isShape = isShapeTool(activeTool);
+  const isRegion = activeTool === "region-select";
+  const isPdfCopyRegion = activeTool === "pdf-region-copy";
 
-const isRegion = activeTool === "region-select";
-
-if (!isAnnotationTool && !isShape && !isRegion) {
-  return false;
-}
-
-  // Don't start drawing over an existing element.
   if (
-    event.target.closest(
-      "[data-editor-element='true']"
-    )
+    !isAnnotationTool &&
+    !isShape &&
+    !isRegion &&
+    !isPdfCopyRegion
   ) {
+    return false;
+  }
+
+  // Allow annotation tools to work over pasted images.
+  // Keep existing element protection for other tools.
+  if (!isAnnotationTool && event.target.closest(
+    "[data-editor-element='true']"
+  )) {
     return false;
   }
 
@@ -356,19 +349,21 @@ if (!isAnnotationTool && !isShape && !isRegion) {
     scale,
   });
 
-setInteraction({
-  type: isRegion
-    ? "create-region"
-    : isShape
-      ? "create-shape"
-      : "create-annotation",
+  setInteraction({
+    type: isPdfCopyRegion
+      ? "create-pdf-copy-region"
+      : isRegion
+        ? "create-region"
+        : isShape
+          ? "create-shape"
+          : "create-annotation",
 
-  annotationType: activeTool,
-  startX: start.x,
-  startY: start.y,
-  currentX: start.x,
-  currentY: start.y,
-});
+    annotationType: activeTool,
+    startX: start.x,
+    startY: start.y,
+    currentX: start.x,
+    currentY: start.y,
+  });
 
   return true;
 };
@@ -556,10 +551,11 @@ const centerY =
       // CREATE HIGHLIGHT
       // ----------------------------------------------
 
-   if (
+if (
   interaction.type === "create-annotation" ||
   interaction.type === "create-shape" ||
-  interaction.type === "create-region"
+  interaction.type === "create-region" ||
+  interaction.type === "create-pdf-copy-region"
 ) {
         const canvas =
           canvasRef.current;
@@ -836,6 +832,45 @@ const isShape =
 
 const isRegion =
   interaction.type === "create-region";
+  const isPdfCopyRegion =
+  interaction.type === "create-pdf-copy-region";
+
+  if (isPdfCopyRegion) {
+  const x = Math.min(
+    interaction.startX,
+    interaction.currentX
+  );
+
+  const y = Math.min(
+    interaction.startY,
+    interaction.currentY
+  );
+
+  const width = Math.abs(
+    interaction.currentX - interaction.startX
+  );
+
+  const height = Math.abs(
+    interaction.currentY - interaction.startY
+  );
+
+  if (width >= 5 && height >= 5) {
+    const region = {
+      x,
+      y,
+      width,
+      height,
+      pageNumber: currentPage,
+    };
+
+    setPdfCopyRegion(region);
+    onPdfCopyRegionChange?.(region);
+  }
+
+  setInteraction(null);
+  dragStartedRef.current = false;
+  return;
+}
 
 if (isRegion) {
   const x = Math.min(
@@ -1002,6 +1037,8 @@ if (isAnnotation || isShape) {
     onAddElement,
       eraserColor,
        onRegionSelectionChange,
+onPdfCopyRegionChange,
+       
   ]);
 
   // --------------------------------------------------
@@ -1020,40 +1057,22 @@ if (isAnnotation || isShape) {
     // --------------------------------------------------
     // PLACE SIGNATURE
     // --------------------------------------------------
-    if (activeTool === "signature-place") {
-      // Don't place a signature when clicking an existing element.
-      if (
-        event.target.closest(
-          "[data-editor-element='true']"
-        )
-      ) {
-        return;
-      }
+   if (activeTool === "signature-place") {
+  if (pendingSignatureSrc && onPlaceSignature) {
+    onPlaceSignature(
+      coordinates.x,
+      coordinates.y,
+      pendingSignatureSrc
+    );
+  }
 
-      if (pendingSignatureSrc && onPlaceSignature) {
-        onPlaceSignature(
-          coordinates.x,
-          coordinates.y,
-          pendingSignatureSrc
-        );
-      }
-
-      return;
-    }
+  return;
+}
 
     // --------------------------------------------------
     // PLACE TICK MARK
     // --------------------------------------------------
     if (activeTool === "tick") {
-      // Don't place a tick when clicking an existing element.
-      if (
-        event.target.closest(
-          "[data-editor-element='true']"
-        )
-      ) {
-        return;
-      }
-
       if (onPlaceTick) {
         onPlaceTick(
           coordinates.x,
@@ -1100,7 +1119,6 @@ if (isAnnotation || isShape) {
     const isSelected =
       selectedElementId ===
       element.id;
-
     const isEditing =
       editingTextId ===
       element.id;
@@ -1209,20 +1227,32 @@ if (element.type === "erase") {
         ...(element.crop ?? {}),
       };
 
-      return (
-        <div className="h-full w-full overflow-hidden">
-          <img
-            src={element.src}
-            alt=""
-            className="h-full w-full object-contain"
-            style={{
-              opacity: element.opacity ?? 1,
-              clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
-            }}
-            draggable={false}
-          />
-        </div>
-      );
+      
+return (
+  <div
+    className="h-full w-full overflow-hidden"
+    style={{
+      pointerEvents:
+        activeTool === "highlight" ||
+        activeTool === "erase"
+          ? "none"
+          : "auto",
+    }}
+  >
+    <img
+      src={element.src}
+      alt=""
+      className="h-full w-full object-contain"
+      style={{
+        opacity: element.opacity ?? 1,
+        clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
+        pointerEvents: "none",
+      }}
+      draggable={false}
+    />
+  </div>
+);
+
     }
 
     // ----------------------------------------------
@@ -1532,6 +1562,60 @@ if (element.type === "shape") {
 
 
 const renderHighlightPreview = () => {
+  // Saved PDF-copy region — separate from region-select.
+if (
+  activeTool === "pdf-region-copy" &&
+  pdfCopyRegion &&
+  pdfCopyRegion.pageNumber === currentPage
+) {
+  return (
+    <div
+      className="pointer-events-none absolute z-50 border-2 border-purple-500 bg-purple-400/15"
+      style={{
+        left: pdfCopyRegion.x * scale,
+        top: pdfCopyRegion.y * scale,
+        width: pdfCopyRegion.width * scale,
+        height: pdfCopyRegion.height * scale,
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
+
+// Preview while drawing a new PDF-copy region.
+if (
+  activeTool === "pdf-region-copy" &&
+  interaction?.type === "create-pdf-copy-region"
+) {
+  const x = Math.min(
+    interaction.startX,
+    interaction.currentX
+  );
+
+  const y = Math.min(
+    interaction.startY,
+    interaction.currentY
+  );
+
+  return (
+    <div
+      className="pointer-events-none absolute z-50 border-2 border-purple-500 bg-purple-400/15"
+      style={{
+        left: x * scale,
+        top: y * scale,
+        width:
+          Math.abs(
+            interaction.currentX - interaction.startX
+          ) * scale,
+        height:
+          Math.abs(
+            interaction.currentY - interaction.startY
+          ) * scale,
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
   // Show the saved region after drawing has finished.
   if (
   activeTool === "region-select" &&
@@ -1665,10 +1749,6 @@ if (
   );
 };
 
-  
-
-    
-
   // --------------------------------------------------
   // RENDER
   // --------------------------------------------------
@@ -1683,8 +1763,9 @@ className={`relative inline-block ${
     ? "cursor-text"
 : activeTool === "highlight" ||
     activeTool === "erase" ||
-    activeTool === "region-select" ||
-    isShapeTool(activeTool)
+   activeTool === "region-select" ||
+activeTool === "pdf-region-copy" ||
+isShapeTool(activeTool)
   ? "cursor-crosshair"
   : ""
 }`}
@@ -1698,25 +1779,39 @@ className={`relative inline-block ${
     >
       {children}
 
-      {elements.map(
-        (element) => {
-          const isSelected =
-            selectedElementId ===
-            element.id;
+{elements.map((element) => {
+  const isSelected =
+    selectedElementId === element.id;
 
-          const isEditing =
-            editingTextId ===
-            element.id;
+  const isForegroundElement = [
+    "erase",
+    "highlight",
+    "text",
+    "signature",
+    "tick",
+    "shape",
+    "drawing",
+    "underline",
+    "strikethrough",
+    "stamp",
+    "link",
+    "redact",
+  ].includes(element.type);
+
+  const isEditing =
+    editingTextId === element.id;
 
           return (
             <div
               key={element.id}
               data-editor-element="true"
-              className={`absolute ${
-                isSelected
-                  ? "z-30"
-                  : "z-20"
-              }`}
+             className={`absolute ${
+  isForegroundElement
+    ? "z-40"
+    : isSelected
+      ? "z-30"
+      : "z-20"
+}`}
               style={{
                 left:
                   element.x *
@@ -1755,19 +1850,13 @@ className={`relative inline-block ${
                 )
               }
               onClick={(event) => {
-                event.stopPropagation();
-
-                if (
-                  activeTool !==
-                  "select"
-                ) {
-                  return;
-                }
-
-                selectElement(
-                  element,
-                );
-              }}
+  // Only stop the click when selecting an existing element.
+  // For placement tools, let the click reach the canvas.
+  if (activeTool === "select") {
+    event.stopPropagation();
+    selectElement(element);
+  }
+}}
               onDoubleClick={(
                 event,
               ) =>

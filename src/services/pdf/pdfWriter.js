@@ -220,6 +220,23 @@ function drawEditorElement(page, element, pdfFonts) {
   const type = element.type;
   const style = element.style || {};
   const box = getPdfPosition(page, element);
+  if (element.type === "text") {
+  console.log("TEXT EXPORT POSITION:", {
+    original: {
+      x: element.x,
+      y: element.y,
+      width: element.width,
+      height: element.height,
+      fontSize: element.style?.fontSize,
+      text: element.text,
+    },
+    converted: box,
+    pdfPage: {
+      width: page.getWidth(),
+      height: page.getHeight(),
+    },
+  });
+}
   const opacity = getOpacity(style, element);
 
   if (box.width <= 0 || box.height <= 0) return;
@@ -659,8 +676,6 @@ if (type === "text") {
   const outputLines = [];
 
   // Wrap text ourselves instead of letting pdf-lib wrap it.
-  // Space runs are measured separately, so repeated spaces
-  // do not depend on pdf-lib's automatic line layout.
   for (const paragraph of content.split("\n")) {
     const tokens = paragraph.match(/ +|[^ ]+/g) || [];
     let lineTokens = [];
@@ -1043,7 +1058,14 @@ page.drawText(replacement, {
   }
 
   // 4. Draw newly created editor elements.
-  for (const element of elements) {
+  const exportElements = [...elements].sort((a, b) => {
+  const layerA = a.type === "image" ? 0 : 1;
+  const layerB = b.type === "image" ? 0 : 1;
+
+  return layerA - layerB;
+});
+
+for (const element of exportElements) {
     const pageIndex = Number(element.pageNumber) - 1;
     const page = pages[pageIndex];
 

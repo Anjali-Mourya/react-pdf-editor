@@ -3,6 +3,7 @@ import PdfPage from "./PdfPage";
 import PdfTextLayer from "./PdfTextLayer";
 import { recognizePageText } from "../../services/pdf/ocrService";
 
+
 function PdfViewer({
   pdf,
   currentPage,
@@ -14,8 +15,9 @@ function PdfViewer({
   onEditPdfText,
   onRemovePdfText,
   ocrActionRef,
-  regionCaptureRef,
-  // OCR props
+ regionCaptureRef,
+regionExtractRef,
+regionBackgroundCaptureRef,
   ocrWords: savedOcrWords = [],
   selectedOcrWord,
   editedOcrWords = [],
@@ -24,7 +26,7 @@ function PdfViewer({
   onSelectOcrWord,
   onEditOcrWord,
   onRemoveOcrWord,
-  
+
 }) {
   const [page, setPage] = useState(null);
   const [localOcrWords, setLocalOcrWords] = useState([]);
@@ -38,8 +40,6 @@ function PdfViewer({
 
     
   // Render the original PDF page at high resolution
-  // and crop the selected region without enlarging a
-  // low-resolution screenshot.
   useEffect(() => {
     if (!regionCaptureRef) return;
 
@@ -186,6 +186,229 @@ function PdfViewer({
     };
   }, [page, currentPage, regionCaptureRef]);
 
+  // Extract original PDF text as separate objects inside a selected region.
+useEffect(() => {
+  if (!regionExtractRef) return;
+
+  const extractRegionText = async (region) => {
+    if (!page) {
+      throw new Error("PDF page is not loaded.");
+    }
+
+    if (region.pageNumber !== currentPage) {
+      throw new Error("Select a region on the current page.");
+    }
+
+    const viewport = page.getViewport({ scale });
+    const textContent = await page.getTextContent();
+
+    // Apply the viewport transform to a PDF text transform.
+    const transformPoint = (matrix, point) => {
+      const [a, b, c, d, e, f] = matrix;
+      const [x, y] = point;
+
+      return [
+        a * x + c * y + e,
+        b * x + d * y + f,
+      ];
+    };
+
+    const multiplyTransforms = (m1, m2) => {
+      const [a, b, c, d, e, f] = m1;
+      const [g, h, i, j, k, l] = m2;
+
+      return [
+        a * g + c * h,
+        b * g + d * h,
+        a * i + c * j,
+        b * i + d * j,
+        a * k + c * l + e,
+        b * k + d * l + f,
+      ];
+    };
+
+    const extracted = [];
+
+    for (const item of textContent.items) {
+      if (!item.str?.trim() || !item.transform) continue;
+
+      const tx = multiplyTransforms(
+        viewport.transform,
+        item.transform
+      );
+
+      const [left, baselineY] = [tx[4], tx[5]];
+      const fontHeight = Math.max(
+        Math.hypot(tx[2], tx[3]),
+        1
+      );
+
+      const textWidth = Math.max(
+        item.width * viewport.scale,
+        1
+      );
+
+      // Give the text box additional height to avoid clipping.
+      const textHeight = fontHeight * 1.5;
+      const textY = baselineY - fontHeight * 1.15;
+
+      const intersects =
+        left < region.x + region.width &&
+        left + textWidth > region.x &&
+        textY < region.y + region.height &&
+        textY + textHeight > region.y;
+
+      if (!intersects) continue;
+
+      extracted.push({
+        text: item.str,
+        x: left - region.x,
+        y: textY - region.y,
+        width: textWidth,
+        height: textHeight,
+        fontSize: fontHeight,
+        fontName: item.fontName || "sans-serif",
+      });
+    }
+
+    console.log("PDF.js text items:", textContent.items.length);
+    console.log("Extracted region text:", extracted.length);
+
+    return extracted;
+  };
+
+  regionExtractRef.current = extractRegionText;
+
+  return () => {
+    if (regionExtractRef.current === extractRegionText) {
+      regionExtractRef.current = null;
+    }
+  };
+}, [page, currentPage, scale, regionExtractRef]);
+
+
+useEffect(() => {
+  if (!regionBackgroundCaptureRef) return;
+
+  const captureRegionWithoutBackground = async (region) => {
+    if (!pdf || !region) {
+      throw new Error("PDF document or selected region is missing.");
+    }
+
+    const page = await pdf.getPage(region.pageNumber);
+    const scale = 4;
+    const viewport = page.getViewport({ scale });
+
+    // Render the PDF page at high resolution.
+    const pageCanvas = document.createElement("canvas");
+    const pageContext = pageCanvas.getContext("2d");
+
+    if (!pageContext) {
+      throw new Error("Could not create PDF canvas context.");
+    }
+
+    pageCanvas.width = Math.ceil(viewport.width);
+    pageCanvas.height = Math.ceil(viewport.height);
+
+    await page.render({
+      canvasContext: pageContext,
+      viewport,
+    }).promise;
+
+    // Convert the selected region into PDF canvas coordinates.
+    const cropX = Math.max(0, Math.floor(region.x * scale));
+    const cropY = Math.max(0, Math.floor(region.y * scale));
+    const cropWidth = Math.min(
+      Math.ceil(region.width * scale),
+      pageCanvas.width - cropX
+    );
+    const cropHeight = Math.min(
+      Math.ceil(region.height * scale),
+      pageCanvas.height - cropY
+    );
+
+    if (cropWidth <= 0 || cropHeight <= 0) {
+      throw new Error("Selected region is outside the PDF page.");
+    }
+
+    // Create a separate transparent output canvas.
+    const outputCanvas = document.createElement("canvas");
+    const outputContext = outputCanvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+
+    if (!outputContext) {
+      throw new Error("Could not create output canvas context.");
+    }
+
+    outputCanvas.width = cropWidth;
+    outputCanvas.height = cropHeight;
+
+    // Copy the selected region.
+    outputContext.drawImage(
+      pageCanvas,
+      cropX,
+      cropY,
+      cropWidth,
+      cropHeight,
+      0,
+      0,
+      cropWidth,
+      cropHeight
+    );
+
+    // Remove white and near-white background pixels.
+    const imageData = outputContext.getImageData(
+      0,
+      0,
+      cropWidth,
+      cropHeight
+    );
+
+    const pixels = imageData.data;
+
+    for (let i = 0; i < pixels.length; i += 4) {
+      const red = pixels[i];
+      const green = pixels[i + 1];
+      const blue = pixels[i + 2];
+
+      const brightness = (red + green + blue) / 3;
+      const minimum = Math.min(red, green, blue);
+
+      // Completely remove almost-white pixels.
+      if (red >= 245 && green >= 245 && blue >= 245) {
+        pixels[i + 3] = 0;
+      }
+      // Partially remove light grey/near-white pixels.
+      else if (brightness >= 225 && minimum >= 215) {
+        const opacity = Math.min(
+          255,
+          Math.max(0, ((245 - minimum) / 30) * 255)
+        );
+
+        pixels[i + 3] = Math.min(pixels[i + 3], opacity);
+      }
+    }
+
+    outputContext.putImageData(imageData, 0, 0);
+
+    // Release the temporary page canvas.
+    pageCanvas.width = 0;
+    pageCanvas.height = 0;
+
+    return outputCanvas.toDataURL("image/png");
+  };
+
+  regionBackgroundCaptureRef.current =
+    captureRegionWithoutBackground;
+
+  return () => {
+    regionBackgroundCaptureRef.current = null;
+  };
+}, [pdf, regionBackgroundCaptureRef]);
+
+
+
   useEffect(() => {
     let cancelled = false;
 
@@ -200,6 +423,7 @@ function PdfViewer({
 
       try {
         const loadedPage = await pdf.getPage(currentPage);
+       
 
         if (!cancelled) {
           setPage(loadedPage);
@@ -229,6 +453,7 @@ function PdfViewer({
     async function createBackgroundCanvas() {
       try {
         const viewport = page.getViewport({ scale: 2 });
+        
         const canvas = document.createElement("canvas");
 
         canvas.width = Math.ceil(viewport.width);

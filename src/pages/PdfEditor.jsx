@@ -21,61 +21,19 @@ import {
 
 
 function PdfEditor() {
-  const {
-    documents,
-    activeDocumentId,
-    pdf,
-    file,
-    loading,
-    error,
-    openPdf,
-    selectDocument,
-    removeDocument,
-  } = usePdf();
+  const { documents, activeDocumentId, pdf, file, loading, error, openPdf, selectDocument, removeDocument, } = usePdf();
 
-  const {
-    elements,
-    selectedElementId,
-    activeTool,
-    selectedPdfText,
-    removedPdfTexts,
-    editedTexts,
-
-    setActiveTool,
-    setSelectedElementId,
-
-    addElement,
-    updateElement,
-    deleteElement,
-    copyElement,
-    pasteElement,
-    cutElement,
-    duplicateElement,
-    hasCopiedElement,
-    undo,
-    redo,
-    canUndo,
-    canRedo,
-    selectPdfText,
-    editPdfText,
-    removePdfText,
-    clearSelection,
-    ocrWords,
-    selectedOcrWord,
-    editedOcrWords,
-    removedOcrWords,
-    setRecognizedOcrWords,
-    selectOcrWord,
-    editOcrWord,
-    removeOcrWord,
-    resetEditor,
-    saveSession,
-    loadSession,
-    getSession,
-  } = useEditorStore();
+  const { elements, selectedElementId, activeTool, selectedPdfText, removedPdfTexts, editedTexts, setActiveTool, setSelectedElementId,
+    addElement, updateElement, deleteElement, copyElement, pasteElement, cutElement, duplicateElement, hasCopiedElement, undo, redo,
+    selectPdfText, editPdfText, removePdfText, clearSelection, ocrWords, selectedOcrWord, editedOcrWords, removedOcrWords, setRecognizedOcrWords,selectOcrWord, editOcrWord, removeOcrWord, resetEditor, saveSession, loadSession, getSession, } = useEditorStore();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
+  const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
+  const regionCaptureRef = useRef(null);
+  const [copiedPdfRegion, setCopiedPdfRegion] = useState(null);
+  const regionExtractRef = useRef(null);
+  const copyingPdfRegionRef = useRef(false);
   const [showManagePages, setShowManagePages] = useState(false);
   const [pageOrder, setPageOrder] = useState([]);
   const pageOrdersByDocumentRef = useRef(new Map());
@@ -100,6 +58,8 @@ function PdfEditor() {
   const [savedSignatures, setSavedSignatures] = useState([]);
   const [signatureStorageLoading, setSignatureStorageLoading] = useState(false);
   const [signatureStorageError, setSignatureStorageError] = useState("");
+  const regionBackgroundCaptureRef = useRef(null);
+  const [copiedPdfRegionWithoutBackground, setCopiedPdfRegionWithoutBackground] = useState(null);
 
   const handleSelectOcrWord = (word) => {
     if (word) {
@@ -163,6 +123,149 @@ function PdfEditor() {
   }, [activeDocumentId, pdf?.numPages]);
 
 
+
+
+
+  const handleCopyPdfRegion = async () => {
+    if (!pdfCopyRegion) {
+      alert("Select a PDF region first.");
+      return;
+    }
+
+    if (typeof regionCaptureRef.current !== "function") {
+      alert("PDF region capture is not ready. Please wait for the page to load.");
+      return;
+    }
+
+    if (copyingPdfRegionRef.current) return;
+
+    copyingPdfRegionRef.current = true;
+
+    try {
+      const imageData = await regionCaptureRef.current(
+        pdfCopyRegion
+      );
+
+      if (
+        typeof imageData !== "string" ||
+        !imageData.startsWith("data:image/")
+      ) {
+        throw new Error("The selected PDF region could not be captured.");
+      }
+
+      setCopiedPdfRegion({
+        src: imageData,
+        width: pdfCopyRegion.width,
+        height: pdfCopyRegion.height,
+      });
+
+      alert("PDF region copied successfully. You can paste it into an open PDF.");
+    } catch (error) {
+      console.error("PDF region copy failed:", error);
+      alert(error.message || "Unable to copy this PDF region.");
+    } finally {
+      copyingPdfRegionRef.current = false;
+    }
+  };
+
+
+const handleCopyPdfRegionWithoutBackground = async () => {
+  if (!pdfCopyRegion) {
+    alert("Please select a PDF region first.");
+    return;
+  }
+
+  if (!regionBackgroundCaptureRef.current) {
+    alert("Background capture is not ready.");
+    return;
+  }
+
+  try {
+    const imageData =
+      await regionBackgroundCaptureRef.current(pdfCopyRegion);
+
+    if (!imageData) {
+      throw new Error("Could not capture selected region.");
+    }
+
+    setCopiedPdfRegionWithoutBackground({
+      src: imageData,
+      width: pdfCopyRegion.width,
+      height: pdfCopyRegion.height,
+    });
+
+    alert("Region copied without background.");
+  } catch (error) {
+    console.error("Background copy error:", error);
+    alert("Could not copy selected region.");
+  }
+};
+  const handlePdfCopyRegionChange = (region) => {
+    setPdfCopyRegion(region);
+  };
+
+
+  const handlePastePdfRegion = () => {
+    if (!copiedPdfRegion?.src) {
+      alert("Copy a PDF region first.");
+      return;
+    }
+
+    if (!pdf) {
+      alert("Open a destination PDF first.");
+      return;
+    }
+
+    const pastedImage = createImageElement({
+      id: crypto.randomUUID(),
+      type: "image",
+      pageNumber: currentPage,
+      src: copiedPdfRegion.src,
+      x: 100,
+      y: 100,
+      width: copiedPdfRegion.width,
+      height: copiedPdfRegion.height,
+    });
+
+    addElement(pastedImage);
+
+    selectPdfText(null);
+    selectOcrWord(null);
+    setSelectedElementId(pastedImage.id);
+    setActiveTool("select");
+  };
+
+
+const handlePastePdfRegionWithoutBackground = () => {
+  if (!copiedPdfRegionWithoutBackground?.src) {
+    alert("Copy a PDF region without background first.");
+    return;
+  }
+
+  if (!pdf) {
+    alert("Open a destination PDF first.");
+    return;
+  }
+
+  const pastedImage = createImageElement({
+    id: crypto.randomUUID(),
+    type: "image",
+    pageNumber: currentPage,
+    src: copiedPdfRegionWithoutBackground.src,
+    x: 100,
+    y: 100,
+    width: copiedPdfRegionWithoutBackground.width,
+    height: copiedPdfRegionWithoutBackground.height,
+  });
+
+  addElement(pastedImage);
+
+  selectPdfText(null);
+  selectOcrWord(null);
+  setSelectedElementId(pastedImage.id);
+  setActiveTool("select");
+};
+
   const handleClearSelection = () => {
     setSelectedElementId(null);
     selectPdfText(null);
@@ -212,12 +315,12 @@ function PdfEditor() {
       if (!session) {
         throw new Error("Could not find the active PDF editing session.");
       }
-console.log("EXPORT ELEMENTS:", session?.elements);
+      console.log("EXPORT ELEMENTS:", session?.elements);
 
-console.log(
-  "EXPORTED TEXT ELEMENTS:",
-  (session?.elements ?? []).filter((element) => element.type === "text")
-);
+      console.log(
+        "EXPORTED TEXT ELEMENTS:",
+        (session?.elements ?? []).filter((element) => element.type === "text")
+      );
       const pdfBytes = await createEditedPdf({
         file,
 
@@ -262,10 +365,10 @@ console.log(
       }
       console.log("EXPORT ELEMENTS:", session?.elements);
 
-console.log(
-  "EXPORTED TEXT ELEMENTS:",
-  (session?.elements ?? []).filter((element) => element.type === "text")
-);
+      console.log(
+        "EXPORTED TEXT ELEMENTS:",
+        (session?.elements ?? []).filter((element) => element.type === "text")
+      );
 
       // Generate the edited PDF using the same export service.
       const pdfBytes = await createEditedPdf({
@@ -976,8 +1079,16 @@ console.log(
 
     onUndo: undo,
     onRedo: redo,
-  });
 
+    // PDF region copy/paste
+    pdfCopyRegion,
+    activeTool,
+    hasCopiedPdfRegion: Boolean(
+      copiedPdfRegion?.src
+    ),
+    onCopyPdfRegion: handleCopyPdfRegion,
+    onPastePdfRegion: handlePastePdfRegion,
+  });
   // --------------------------------------------------
   // ZOOM
   // --------------------------------------------------
@@ -1463,6 +1574,45 @@ console.log(
               </p>
             )}
           </div>
+         
+<div className="flex flex-wrap items-center gap-2">
+  <button
+    type="button"
+    onClick={handleCopyPdfRegion}
+    disabled={!pdfCopyRegion}
+    className="whitespace-nowrap rounded bg-purple-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+  >
+    Copy PDF Region
+  </button>
+
+  <button
+    type="button"
+    onClick={handlePastePdfRegion}
+    disabled={!copiedPdfRegion?.src}
+    className="whitespace-nowrap rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+  >
+    Paste PDF Region
+  </button>
+
+  <button
+    type="button"
+    onClick={handleCopyPdfRegionWithoutBackground}
+    disabled={!pdfCopyRegion}
+    className="whitespace-nowrap rounded bg-purple-500 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+  >
+    Copy Without BG
+  </button>
+
+  <button
+    type="button"
+    onClick={handlePastePdfRegionWithoutBackground}
+    disabled={!copiedPdfRegionWithoutBackground?.src}
+    className="whitespace-nowrap rounded bg-blue-500 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+  >
+    Paste Without BG
+  </button>
+</div>
+
           {/* EDITOR WORKSPACE */}
           <EditorWorkspace
             pdf={pdf}
@@ -1497,7 +1647,10 @@ console.log(
             onEditOcrWord={editOcrWord}
             onRemoveOcrWord={removeOcrWord}
             eraserColor={eraserColor}
-
+            regionCaptureRef={regionCaptureRef}
+            onPdfCopyRegionChange={handlePdfCopyRegionChange}
+            regionExtractRef={regionExtractRef}
+            regionBackgroundCaptureRef={regionBackgroundCaptureRef}
           />
           {/* BOTTOM TOOLBAR */}
           <BottomToolbar

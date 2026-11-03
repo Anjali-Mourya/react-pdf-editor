@@ -17,13 +17,6 @@ function PdfPage({
       ) {
         return;
       }
-
-      /*
-       * Cancel any previous render operation.
-       *
-       * PDF.js does not allow multiple render
-       * operations on the same canvas at once.
-       */
       if (renderTaskRef.current) {
         try {
           renderTaskRef.current.cancel();
