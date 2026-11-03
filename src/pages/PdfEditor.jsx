@@ -315,12 +315,6 @@ const handlePastePdfRegionWithoutBackground = () => {
       if (!session) {
         throw new Error("Could not find the active PDF editing session.");
       }
-      console.log("EXPORT ELEMENTS:", session?.elements);
-
-      console.log(
-        "EXPORTED TEXT ELEMENTS:",
-        (session?.elements ?? []).filter((element) => element.type === "text")
-      );
       const pdfBytes = await createEditedPdf({
         file,
 
@@ -363,13 +357,6 @@ const handlePastePdfRegionWithoutBackground = () => {
           "Could not find the active PDF editing session."
         );
       }
-      console.log("EXPORT ELEMENTS:", session?.elements);
-
-      console.log(
-        "EXPORTED TEXT ELEMENTS:",
-        (session?.elements ?? []).filter((element) => element.type === "text")
-      );
-
       // Generate the edited PDF using the same export service.
       const pdfBytes = await createEditedPdf({
 

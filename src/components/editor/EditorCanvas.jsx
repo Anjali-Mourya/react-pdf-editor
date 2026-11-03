@@ -271,26 +271,17 @@ const [regionSelection, setRegionSelection] = useState(null);
 const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
   const dragStartedRef = useRef(false);
   const canvasRef =  useRef(null);
-//   useEffect(() => {
-//   const frame = requestAnimationFrame(() => {
-//     console.log("EDITOR CANVAS DIMENSIONS:", {
-//       scale,
-//       canvasRect: canvasRef.current?.getBoundingClientRect(),
-//       canvasOffsetWidth: canvasRef.current?.offsetWidth,
-//       canvasOffsetHeight: canvasRef.current?.offsetHeight,
-//     });
-//   });
 
-//   return () => cancelAnimationFrame(frame);
-// }, [scale, currentPage]);
+  const updatePdfCopyRegion = (region) => {
+  setPdfCopyRegion(region);
+  onPdfCopyRegionChange?.(region);
+};
 
-  const selectedElement =
-    elements.find(
-      (element) =>
-        element.id ===
-        selectedElementId,
-    ) || null;
-
+const removePdfCopyRegion = () => {
+  setPdfCopyRegion(null);
+  onPdfCopyRegionChange?.(null);
+  setInteraction(null);
+};
   // --------------------------------------------------
   // SELECT ELEMENT
   // --------------------------------------------------
@@ -303,10 +294,41 @@ const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
   };
 
   // --------------------------------------------------
+// PDF COPY REGION MOVE / RESIZE
+// --------------------------------------------------
+
+const handlePdfRegionPointerDown = (
+  event,
+  type,
+  position = null
+) => {
+  if (!pdfCopyRegion) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const rect = canvasRef.current?.getBoundingClientRect();
+  if (!rect) return;
+
+  const point = screenToEditor({
+    clientX: event.clientX,
+    clientY: event.clientY,
+    rect,
+    scale,
+  });
+
+  setInteraction({
+    type,
+    position,
+    startX: point.x,
+    startY: point.y,
+    originalRegion: { ...pdfCopyRegion },
+  });
+};
+
+  // --------------------------------------------------
   // ANNOTATION START
   // --------------------------------------------------
-
-
 
 const handleAnnotationPointerDown = (event) => {
   const isAnnotationTool =
@@ -547,6 +569,80 @@ const centerY =
     const handlePointerMove = (
       event,
     ) => {
+      // ----------------------------------------------
+// MOVE / RESIZE PDF COPY REGION
+// ----------------------------------------------
+
+if (
+  interaction.type === "move-pdf-copy-region" ||
+  interaction.type === "resize-pdf-copy-region"
+) {
+  const rect = canvasRef.current?.getBoundingClientRect();
+  if (!rect) return;
+
+  const point = screenToEditor({
+    clientX: event.clientX,
+    clientY: event.clientY,
+    rect,
+    scale,
+  });
+
+  const original = interaction.originalRegion;
+
+  let nextRegion = { ...original };
+
+  if (interaction.type === "move-pdf-copy-region") {
+    nextRegion.x =
+      original.x + point.x - interaction.startX;
+
+    nextRegion.y =
+      original.y + point.y - interaction.startY;
+  } else {
+    let left = original.x;
+    let top = original.y;
+    let right = original.x + original.width;
+    let bottom = original.y + original.height;
+
+    if (interaction.position.includes("left")) {
+      left = Math.min(
+        point.x,
+        right - 5
+      );
+    }
+
+    if (interaction.position.includes("right")) {
+      right = Math.max(
+        point.x,
+        left + 5
+      );
+    }
+
+    if (interaction.position.includes("top")) {
+      top = Math.min(
+        point.y,
+        bottom - 5
+      );
+    }
+
+    if (interaction.position.includes("bottom")) {
+      bottom = Math.max(
+        point.y,
+        top + 5
+      );
+    }
+
+    nextRegion = {
+      ...original,
+      x: left,
+      y: top,
+      width: right - left,
+      height: bottom - top,
+    };
+  }
+
+  updatePdfCopyRegion(nextRegion);
+  return;
+}
       // ----------------------------------------------
       // CREATE HIGHLIGHT
       // ----------------------------------------------
@@ -824,6 +920,14 @@ if (
     
 
 const handlePointerUp = () => {
+  if (
+  interaction.type === "move-pdf-copy-region" ||
+  interaction.type === "resize-pdf-copy-region"
+) {
+  setInteraction(null);
+  dragStartedRef.current = false;
+  return;
+}
 const isAnnotation =
   interaction.type === "create-annotation";
 
@@ -1038,6 +1142,7 @@ if (isAnnotation || isShape) {
       eraserColor,
        onRegionSelectionChange,
 onPdfCopyRegionChange,
+updatePdfCopyRegion,
        
   ]);
 
@@ -1570,16 +1675,66 @@ if (
 ) {
   return (
     <div
-      className="pointer-events-none absolute z-50 border-2 border-purple-500 bg-purple-400/15"
+      className="absolute z-50 border-2 border-purple-500 bg-purple-400/15"
       style={{
         left: pdfCopyRegion.x * scale,
         top: pdfCopyRegion.y * scale,
         width: pdfCopyRegion.width * scale,
         height: pdfCopyRegion.height * scale,
         boxSizing: "border-box",
+        cursor: "move",
+        pointerEvents: "auto",
       }}
-    />
+      onPointerDown={(event) =>
+        handlePdfRegionPointerDown(
+          event,
+          "move-pdf-copy-region"
+        )
+      }
+    >
+      {/* Remove selection */}
+      <button
+        type="button"
+        title="Remove selection"
+        className="absolute -right-3 -top-3 z-50 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-sm font-bold text-white shadow hover:bg-red-700"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          removePdfCopyRegion();
+        }}
+      >
+        ×
+      </button>
+
+      {/* Resize corners */}
+      {[
+        { position: "top-left", className: "-left-1.5 -top-1.5" },
+        { position: "top-right", className: "-right-1.5 -top-1.5" },
+        { position: "bottom-left", className: "-left-1.5 -bottom-1.5" },
+        { position: "bottom-right", className: "-right-1.5 -bottom-1.5" },
+      ].map((handle) => (
+        <button
+          key={handle.position}
+          type="button"
+          title={`Resize ${handle.position}`}
+          className={`absolute ${handle.className} z-40 h-3 w-3 rounded-sm border border-purple-700 bg-white shadow`}
+          style={{ cursor: `${handle.position}-resize` }}
+          onPointerDown={(event) =>
+            handlePdfRegionPointerDown(
+              event,
+              "resize-pdf-copy-region",
+              handle.position
+            )
+          }
+        />
+      ))}
+    </div>
   );
+
 }
 
 // Preview while drawing a new PDF-copy region.

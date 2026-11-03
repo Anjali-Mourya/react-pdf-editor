@@ -9,7 +9,7 @@ const tools = [
   { id: "erase", label: "Eraser", icon: "▱" },
   { id: "image", label: "Image", icon: "▧" },
   { id: "tick", label: "Tick mark", icon: "✓" },
-{ id: "signature", label: "Signature", icon: "✍" },
+  { id: "signature", label: "Signature", icon: "✍" },
 ];
 
 const shapeGroups = [
@@ -74,30 +74,29 @@ function RightToolbar({
             <div key={tool.id}>
               <button
                 type="button"
-               onClick={() => {
-  if (tool.id === "image" && onImageClick) {
-    onImageClick();
-    return;
-  }
+                onClick={() => {
+                  if (tool.id === "image" && onImageClick) {
+                    onImageClick();
+                    return;
+                  }
 
-  if (tool.id === "signature" && onSignatureClick) {
-    onSignatureClick();
-    return;
-  }
+                  if (tool.id === "signature" && onSignatureClick) {
+                    onSignatureClick();
+                    return;
+                  }
 
-  onToolChange(tool.id);
-}}
-                className={`mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition ${
-                  (
-  activeTool === tool.id ||
-  (
-    tool.id === "signature" &&
-    activeTool === "signature-place"
-  )
-)
+                  onToolChange(tool.id);
+                }}
+                className={`mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition ${(
+                    activeTool === tool.id ||
+                    (
+                      tool.id === "signature" &&
+                      activeTool === "signature-place"
+                    )
+                  )
                     ? "bg-blue-50 text-blue-700"
                     : "text-gray-700 hover:bg-gray-100"
-                }`}
+                  }`}
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 font-medium">
                   {tool.icon}
@@ -147,11 +146,10 @@ function RightToolbar({
             type="button"
             onClick={() => setShapesOpen((open) => !open)}
             aria-expanded={shapesOpen}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition ${
-              isShapeTool
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition ${isShapeTool
                 ? "bg-blue-50 text-blue-700"
                 : "text-gray-700 hover:bg-gray-100"
-            }`}
+              }`}
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-lg">
               ◇
@@ -180,11 +178,10 @@ function RightToolbar({
                         title={shape.label}
                         aria-label={shape.label}
                         onClick={() => onToolChange(shape.id)}
-                        className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition ${
-                          activeTool === shape.id
+                        className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 transition ${activeTool === shape.id
                             ? "border-blue-300 bg-blue-50 text-blue-700"
                             : "border-transparent text-gray-700 hover:border-gray-200 hover:bg-gray-50"
-                        }`}
+                          }`}
                       >
                         <span className="text-xl leading-6">
                           {shape.icon}

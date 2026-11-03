@@ -221,21 +221,6 @@ function drawEditorElement(page, element, pdfFonts) {
   const style = element.style || {};
   const box = getPdfPosition(page, element);
   if (element.type === "text") {
-  console.log("TEXT EXPORT POSITION:", {
-    original: {
-      x: element.x,
-      y: element.y,
-      width: element.width,
-      height: element.height,
-      fontSize: element.style?.fontSize,
-      text: element.text,
-    },
-    converted: box,
-    pdfPage: {
-      width: page.getWidth(),
-      height: page.getHeight(),
-    },
-  });
 }
   const opacity = getOpacity(style, element);
 
@@ -959,7 +944,6 @@ export async function createEditedPdf({
 
     const font = getEditorFont(pdfFonts, style);
     const replacement = String(text.text ?? "");
-
     page.drawText(replacement, {
       x: box.x,
       y: box.baselineY + box.fontSize * 0.2,
