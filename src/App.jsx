@@ -1,8 +1,13 @@
-import PdfEditor from "./pages/PdfEditor";
 
+import PdfEditor from "./pages/PdfEditor";
+import AuthGuard from "./AuthGuard";
 
 function App() {
-  return <PdfEditor />;
+  return (
+    <AuthGuard>
+      <PdfEditor />
+    </AuthGuard>
+  );
 }
 
 export default App;

@@ -43,7 +43,7 @@ function isShapeTool(tool) {
 function makeId() {
   return (
     typeof crypto !== "undefined" &&
-    crypto.randomUUID
+      crypto.randomUUID
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random()}`
   );
@@ -58,8 +58,7 @@ function getStarPoints() {
     const radius = i % 2 === 0 ? 46 : 20;
 
     points.push(
-      `${50 + Math.cos(angle) * radius},${
-        50 + Math.sin(angle) * radius
+      `${50 + Math.cos(angle) * radius},${50 + Math.sin(angle) * radius
       }`
     );
   }
@@ -95,8 +94,8 @@ function ShapeGraphic({
     strokeLinejoin: "round",
     strokeLinecap:
       shape.includes("line") ||
-      shape === "arrow" ||
-      shape === "double-arrow"
+        shape === "arrow" ||
+        shape === "double-arrow"
         ? "round"
         : "butt",
     fill,
@@ -148,21 +147,17 @@ function ShapeGraphic({
           fill="none"
         />
         <polygon
-          points={`${x2},${y2} ${
-            x2 - (flipX ? -12 : 12)
-          },${y2 - 6} ${
-            x2 - (flipX ? -12 : 12)
-          },${y2 + 6}`}
+          points={`${x2},${y2} ${x2 - (flipX ? -12 : 12)
+            },${y2 - 6} ${x2 - (flipX ? -12 : 12)
+            },${y2 + 6}`}
           fill={stroke}
           stroke="none"
         />
         {shape === "double-arrow" && (
           <polygon
-            points={`${x1},${y1} ${
-              x1 + (flipX ? -12 : 12)
-            },${y1 - 6} ${
-              x1 + (flipX ? -12 : 12)
-            },${y1 + 6}`}
+            points={`${x1},${y1} ${x1 + (flipX ? -12 : 12)
+              },${y1 - 6} ${x1 + (flipX ? -12 : 12)
+              },${y1 + 6}`}
             fill={stroke}
             stroke="none"
           />
@@ -261,27 +256,27 @@ function ShapeGraphic({
 }
 
 function EditorCanvas({
-  elements, selectedElementId,activeTool,scale,currentPage,onSelect,onDelete,onAddText,onAddElement,onUpdateElement,
-  pendingSignatureSrc,onPlaceSignature,onPlaceTick,selectedPdfText,onSelectPdfText,onRemovePdfText,onRegionSelectionChange,
-onPdfCopyRegionChange, eraserColor = "#FFFFFF", children,
+  elements, selectedElementId, activeTool, scale, currentPage, onSelect, onDelete, onAddText, onAddElement, onUpdateElement,
+  pendingSignatureSrc, onPlaceSignature, onPlaceTick, selectedPdfText, onSelectPdfText, onRemovePdfText, onRegionSelectionChange,
+  onPdfCopyRegionChange, eraserColor = "#FFFFFF", children,
 }) {
   const [editingTextId, setEditingTextId] = useState(null);
   const [interaction, setInteraction] = useState(null);
-const [regionSelection, setRegionSelection] = useState(null);
-const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
+  const [regionSelection, setRegionSelection] = useState(null);
+  const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
   const dragStartedRef = useRef(false);
-  const canvasRef =  useRef(null);
+  const canvasRef = useRef(null);
 
   const updatePdfCopyRegion = (region) => {
-  setPdfCopyRegion(region);
-  onPdfCopyRegionChange?.(region);
-};
+    setPdfCopyRegion(region);
+    onPdfCopyRegionChange?.(region);
+  };
 
-const removePdfCopyRegion = () => {
-  setPdfCopyRegion(null);
-  onPdfCopyRegionChange?.(null);
-  setInteraction(null);
-};
+  const removePdfCopyRegion = () => {
+    setPdfCopyRegion(null);
+    onPdfCopyRegionChange?.(null);
+    setInteraction(null);
+  };
   // --------------------------------------------------
   // SELECT ELEMENT
   // --------------------------------------------------
@@ -294,101 +289,101 @@ const removePdfCopyRegion = () => {
   };
 
   // --------------------------------------------------
-// PDF COPY REGION MOVE / RESIZE
-// --------------------------------------------------
+  // PDF COPY REGION MOVE / RESIZE
+  // --------------------------------------------------
 
-const handlePdfRegionPointerDown = (
-  event,
-  type,
-  position = null
-) => {
-  if (!pdfCopyRegion) return;
-
-  event.preventDefault();
-  event.stopPropagation();
-
-  const rect = canvasRef.current?.getBoundingClientRect();
-  if (!rect) return;
-
-  const point = screenToEditor({
-    clientX: event.clientX,
-    clientY: event.clientY,
-    rect,
-    scale,
-  });
-
-  setInteraction({
+  const handlePdfRegionPointerDown = (
+    event,
     type,
-    position,
-    startX: point.x,
-    startY: point.y,
-    originalRegion: { ...pdfCopyRegion },
-  });
-};
+    position = null
+  ) => {
+    if (!pdfCopyRegion) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const point = screenToEditor({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      rect,
+      scale,
+    });
+
+    setInteraction({
+      type,
+      position,
+      startX: point.x,
+      startY: point.y,
+      originalRegion: { ...pdfCopyRegion },
+    });
+  };
 
   // --------------------------------------------------
   // ANNOTATION START
   // --------------------------------------------------
 
-const handleAnnotationPointerDown = (event) => {
-  const isAnnotationTool =
-    activeTool === "highlight" ||
-    activeTool === "erase";
+  const handleAnnotationPointerDown = (event) => {
+    const isAnnotationTool =
+      activeTool === "highlight" ||
+      activeTool === "erase";
 
-  const isShape = isShapeTool(activeTool);
-  const isRegion = activeTool === "region-select";
-  const isPdfCopyRegion = activeTool === "pdf-region-copy";
+    const isShape = isShapeTool(activeTool);
+    const isRegion = activeTool === "region-select";
+    const isPdfCopyRegion = activeTool === "pdf-region-copy";
 
-  if (
-    !isAnnotationTool &&
-    !isShape &&
-    !isRegion &&
-    !isPdfCopyRegion
-  ) {
-    return false;
-  }
+    if (
+      !isAnnotationTool &&
+      !isShape &&
+      !isRegion &&
+      !isPdfCopyRegion
+    ) {
+      return false;
+    }
 
-  // Allow annotation tools to work over pasted images.
-  // Keep existing element protection for other tools.
-  if (!isAnnotationTool && event.target.closest(
-    "[data-editor-element='true']"
-  )) {
-    return false;
-  }
+    // Allow annotation tools to work over pasted images.
+    // Keep existing element protection for other tools.
+    if (!isAnnotationTool && event.target.closest(
+      "[data-editor-element='true']"
+    )) {
+      return false;
+    }
 
-  event.preventDefault();
-  event.stopPropagation();
+    event.preventDefault();
+    event.stopPropagation();
 
-  const canvas = canvasRef.current;
-  if (!canvas) return false;
+    const canvas = canvasRef.current;
+    if (!canvas) return false;
 
-  const rect = canvas.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
 
-  const start = screenToEditor({
-    clientX: event.clientX,
-    clientY: event.clientY,
-    rect,
-    scale,
-  });
+    const start = screenToEditor({
+      clientX: event.clientX,
+      clientY: event.clientY,
+      rect,
+      scale,
+    });
 
-  setInteraction({
-    type: isPdfCopyRegion
-      ? "create-pdf-copy-region"
-      : isRegion
-        ? "create-region"
-        : isShape
-          ? "create-shape"
-          : "create-annotation",
+    setInteraction({
+      type: isPdfCopyRegion
+        ? "create-pdf-copy-region"
+        : isRegion
+          ? "create-region"
+          : isShape
+            ? "create-shape"
+            : "create-annotation",
 
-    annotationType: activeTool,
-    startX: start.x,
-    startY: start.y,
-    currentX: start.x,
-    currentY: start.y,
-  });
+      annotationType: activeTool,
+      startX: start.x,
+      startY: start.y,
+      currentX: start.x,
+      currentY: start.y,
+    });
 
-  return true;
-};
+    return true;
+  };
 
   // --------------------------------------------------
   // ELEMENT POINTER DOWN
@@ -527,17 +522,17 @@ const handleAnnotationPointerDown = (event) => {
 
     selectElement(element);
 
-   const rect = canvasRef.current?.getBoundingClientRect();
+    const rect = canvasRef.current?.getBoundingClientRect();
 
-if (!rect) return;
+    if (!rect) return;
 
-const centerX =
-  rect.left +
-  (element.x + element.width / 2) * scale;
+    const centerX =
+      rect.left +
+      (element.x + element.width / 2) * scale;
 
-const centerY =
-  rect.top +
-  (element.y + element.height / 2) * scale;
+    const centerY =
+      rect.top +
+      (element.y + element.height / 2) * scale;
 
     const startAngle =
       Math.atan2(
@@ -570,89 +565,89 @@ const centerY =
       event,
     ) => {
       // ----------------------------------------------
-// MOVE / RESIZE PDF COPY REGION
-// ----------------------------------------------
+      // MOVE / RESIZE PDF COPY REGION
+      // ----------------------------------------------
 
-if (
-  interaction.type === "move-pdf-copy-region" ||
-  interaction.type === "resize-pdf-copy-region"
-) {
-  const rect = canvasRef.current?.getBoundingClientRect();
-  if (!rect) return;
+      if (
+        interaction.type === "move-pdf-copy-region" ||
+        interaction.type === "resize-pdf-copy-region"
+      ) {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return;
 
-  const point = screenToEditor({
-    clientX: event.clientX,
-    clientY: event.clientY,
-    rect,
-    scale,
-  });
+        const point = screenToEditor({
+          clientX: event.clientX,
+          clientY: event.clientY,
+          rect,
+          scale,
+        });
 
-  const original = interaction.originalRegion;
+        const original = interaction.originalRegion;
 
-  let nextRegion = { ...original };
+        let nextRegion = { ...original };
 
-  if (interaction.type === "move-pdf-copy-region") {
-    nextRegion.x =
-      original.x + point.x - interaction.startX;
+        if (interaction.type === "move-pdf-copy-region") {
+          nextRegion.x =
+            original.x + point.x - interaction.startX;
 
-    nextRegion.y =
-      original.y + point.y - interaction.startY;
-  } else {
-    let left = original.x;
-    let top = original.y;
-    let right = original.x + original.width;
-    let bottom = original.y + original.height;
+          nextRegion.y =
+            original.y + point.y - interaction.startY;
+        } else {
+          let left = original.x;
+          let top = original.y;
+          let right = original.x + original.width;
+          let bottom = original.y + original.height;
 
-    if (interaction.position.includes("left")) {
-      left = Math.min(
-        point.x,
-        right - 5
-      );
-    }
+          if (interaction.position.includes("left")) {
+            left = Math.min(
+              point.x,
+              right - 5
+            );
+          }
 
-    if (interaction.position.includes("right")) {
-      right = Math.max(
-        point.x,
-        left + 5
-      );
-    }
+          if (interaction.position.includes("right")) {
+            right = Math.max(
+              point.x,
+              left + 5
+            );
+          }
 
-    if (interaction.position.includes("top")) {
-      top = Math.min(
-        point.y,
-        bottom - 5
-      );
-    }
+          if (interaction.position.includes("top")) {
+            top = Math.min(
+              point.y,
+              bottom - 5
+            );
+          }
 
-    if (interaction.position.includes("bottom")) {
-      bottom = Math.max(
-        point.y,
-        top + 5
-      );
-    }
+          if (interaction.position.includes("bottom")) {
+            bottom = Math.max(
+              point.y,
+              top + 5
+            );
+          }
 
-    nextRegion = {
-      ...original,
-      x: left,
-      y: top,
-      width: right - left,
-      height: bottom - top,
-    };
-  }
+          nextRegion = {
+            ...original,
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+          };
+        }
 
-  updatePdfCopyRegion(nextRegion);
-  return;
-}
+        updatePdfCopyRegion(nextRegion);
+        return;
+      }
       // ----------------------------------------------
       // CREATE HIGHLIGHT
       // ----------------------------------------------
 
-if (
-  interaction.type === "create-annotation" ||
-  interaction.type === "create-shape" ||
-  interaction.type === "create-region" ||
-  interaction.type === "create-pdf-copy-region"
-) {
+      if (
+        interaction.type === "create-annotation" ||
+        interaction.type === "create-shape" ||
+        interaction.type === "create-region" ||
+        interaction.type === "create-pdf-copy-region"
+      ) {
         const canvas =
           canvasRef.current;
 
@@ -701,7 +696,7 @@ if (
         const distance =
           Math.sqrt(
             deltaX * deltaX +
-              deltaY * deltaY,
+            deltaY * deltaY,
           );
 
         // Require at least 4px movement
@@ -804,7 +799,7 @@ if (
           width = Math.max(
             minimumSize,
             originalWidth +
-              deltaX,
+            deltaX,
           );
         }
 
@@ -818,7 +813,7 @@ if (
           width = Math.max(
             minimumSize,
             originalWidth -
-              deltaX,
+            deltaX,
           );
 
           x =
@@ -837,7 +832,7 @@ if (
           height = Math.max(
             minimumSize,
             originalHeight +
-              deltaY,
+            deltaY,
           );
         }
 
@@ -851,7 +846,7 @@ if (
           height = Math.max(
             minimumSize,
             originalHeight -
-              deltaY,
+            deltaY,
           );
 
           y =
@@ -884,9 +879,9 @@ if (
         const currentAngle =
           Math.atan2(
             event.clientY -
-              interaction.centerY,
+            interaction.centerY,
             event.clientX -
-              interaction.centerX,
+            interaction.centerX,
           ) *
           (180 / Math.PI);
 
@@ -917,199 +912,199 @@ if (
     // POINTER UP
     // ------------------------------------------------
 
-    
 
-const handlePointerUp = () => {
-  if (
-  interaction.type === "move-pdf-copy-region" ||
-  interaction.type === "resize-pdf-copy-region"
-) {
-  setInteraction(null);
-  dragStartedRef.current = false;
-  return;
-}
-const isAnnotation =
-  interaction.type === "create-annotation";
 
-const isShape =
-  interaction.type === "create-shape";
-
-const isRegion =
-  interaction.type === "create-region";
-  const isPdfCopyRegion =
-  interaction.type === "create-pdf-copy-region";
-
-  if (isPdfCopyRegion) {
-  const x = Math.min(
-    interaction.startX,
-    interaction.currentX
-  );
-
-  const y = Math.min(
-    interaction.startY,
-    interaction.currentY
-  );
-
-  const width = Math.abs(
-    interaction.currentX - interaction.startX
-  );
-
-  const height = Math.abs(
-    interaction.currentY - interaction.startY
-  );
-
-  if (width >= 5 && height >= 5) {
-    const region = {
-      x,
-      y,
-      width,
-      height,
-      pageNumber: currentPage,
-    };
-
-    setPdfCopyRegion(region);
-    onPdfCopyRegionChange?.(region);
-  }
-
-  setInteraction(null);
-  dragStartedRef.current = false;
-  return;
-}
-
-if (isRegion) {
-  const x = Math.min(
-    interaction.startX,
-    interaction.currentX
-  );
-
-  const y = Math.min(
-    interaction.startY,
-    interaction.currentY
-  );
-
-  const width = Math.abs(
-    interaction.currentX - interaction.startX
-  );
-
-  const height = Math.abs(
-    interaction.currentY - interaction.startY
-  );
-
-  if (width >= 5 && height >= 5) {
-  const region = {
-    x,
-    y,
-    width,
-    height,
-    pageNumber: currentPage,
-  };
-
-  setRegionSelection(region);
-  onRegionSelectionChange?.(region);
-}
-
-  setInteraction(null);
-  dragStartedRef.current = false;
-  return;
-}
-
-if (isAnnotation || isShape) {
-    const dx =
-      interaction.currentX - interaction.startX;
-
-    const dy =
-      interaction.currentY - interaction.startY;
-
-    const x = Math.min(
-      interaction.startX,
-      interaction.currentX
-    );
-
-    const y = Math.min(
-      interaction.startY,
-      interaction.currentY
-    );
-
-    const width = Math.abs(dx);
-    const height = Math.abs(dy);
-
-    if (isShape) {
-      const shape = SHAPE_TOOLS[interaction.annotationType];
-
-      // Lines can be horizontal or vertical.
-      const isLine = [
-        "line",
-        "arrow",
-        "double-arrow",
-        "dashed-line",
-        "dotted-line",
-      ].includes(shape);
-
+    const handlePointerUp = () => {
       if (
-        (isLine && (width >= 5 || height >= 5)) ||
-        (!isLine && width >= 5 && height >= 5)
+        interaction.type === "move-pdf-copy-region" ||
+        interaction.type === "resize-pdf-copy-region"
       ) {
-        onAddElement?.({
-          id: makeId(),
-          type: "shape",
-          shape,
-          pageNumber: currentPage,
-          x,
-          y,
-          width: Math.max(width, isLine ? 5 : 5),
-          height: Math.max(height, isLine ? 4 : 5),
-          rotation: 0,
-
-          // Preserve the direction in which the line was drawn.
-          flipX: dx < 0,
-          flipY: dy < 0,
-
-          style: {
-            fill: "transparent",
-            stroke: "#111827",
-            strokeWidth: 2,
-            opacity: 1,
-          },
-        });
+        setInteraction(null);
+        dragStartedRef.current = false;
+        return;
       }
-    } else if (width >= 5 && height >= 5) {
-      const id = makeId();
+      const isAnnotation =
+        interaction.type === "create-annotation";
 
-      if (interaction.annotationType === "highlight") {
-        onAddElement?.(
-          createHighlightElement({
-            id,
-            pageNumber: currentPage,
+      const isShape =
+        interaction.type === "create-shape";
+
+      const isRegion =
+        interaction.type === "create-region";
+      const isPdfCopyRegion =
+        interaction.type === "create-pdf-copy-region";
+
+      if (isPdfCopyRegion) {
+        const x = Math.min(
+          interaction.startX,
+          interaction.currentX
+        );
+
+        const y = Math.min(
+          interaction.startY,
+          interaction.currentY
+        );
+
+        const width = Math.abs(
+          interaction.currentX - interaction.startX
+        );
+
+        const height = Math.abs(
+          interaction.currentY - interaction.startY
+        );
+
+        if (width >= 5 && height >= 5) {
+          const region = {
             x,
             y,
             width,
             height,
-            color: "#FFFF00",
-            opacity: 0.4,
-          })
-        );
-      } else if (interaction.annotationType === "erase") {
-        onAddElement?.({
-          id,
-          type: "erase",
-          pageNumber: currentPage,
-          x,
-          y,
-          width,
-          height,
-          rotation: 0,
-          style: {
-            backgroundColor: eraserColor,
-            opacity: 1,
-          },
-        });
-      }
-    }
-  }
+            pageNumber: currentPage,
+          };
 
-  setInteraction(null);
-  dragStartedRef.current = false;
-};
+          setPdfCopyRegion(region);
+          onPdfCopyRegionChange?.(region);
+        }
+
+        setInteraction(null);
+        dragStartedRef.current = false;
+        return;
+      }
+
+      if (isRegion) {
+        const x = Math.min(
+          interaction.startX,
+          interaction.currentX
+        );
+
+        const y = Math.min(
+          interaction.startY,
+          interaction.currentY
+        );
+
+        const width = Math.abs(
+          interaction.currentX - interaction.startX
+        );
+
+        const height = Math.abs(
+          interaction.currentY - interaction.startY
+        );
+
+        if (width >= 5 && height >= 5) {
+          const region = {
+            x,
+            y,
+            width,
+            height,
+            pageNumber: currentPage,
+          };
+
+          setRegionSelection(region);
+          onRegionSelectionChange?.(region);
+        }
+
+        setInteraction(null);
+        dragStartedRef.current = false;
+        return;
+      }
+
+      if (isAnnotation || isShape) {
+        const dx =
+          interaction.currentX - interaction.startX;
+
+        const dy =
+          interaction.currentY - interaction.startY;
+
+        const x = Math.min(
+          interaction.startX,
+          interaction.currentX
+        );
+
+        const y = Math.min(
+          interaction.startY,
+          interaction.currentY
+        );
+
+        const width = Math.abs(dx);
+        const height = Math.abs(dy);
+
+        if (isShape) {
+          const shape = SHAPE_TOOLS[interaction.annotationType];
+
+          // Lines can be horizontal or vertical.
+          const isLine = [
+            "line",
+            "arrow",
+            "double-arrow",
+            "dashed-line",
+            "dotted-line",
+          ].includes(shape);
+
+          if (
+            (isLine && (width >= 5 || height >= 5)) ||
+            (!isLine && width >= 5 && height >= 5)
+          ) {
+            onAddElement?.({
+              id: makeId(),
+              type: "shape",
+              shape,
+              pageNumber: currentPage,
+              x,
+              y,
+              width: Math.max(width, isLine ? 5 : 5),
+              height: Math.max(height, isLine ? 4 : 5),
+              rotation: 0,
+
+              // Preserve the direction in which the line was drawn.
+              flipX: dx < 0,
+              flipY: dy < 0,
+
+              style: {
+                fill: "transparent",
+                stroke: "#111827",
+                strokeWidth: 2,
+                opacity: 1,
+              },
+            });
+          }
+        } else if (width >= 5 && height >= 5) {
+          const id = makeId();
+
+          if (interaction.annotationType === "highlight") {
+            onAddElement?.(
+              createHighlightElement({
+                id,
+                pageNumber: currentPage,
+                x,
+                y,
+                width,
+                height,
+                color: "#FFFF00",
+                opacity: 0.4,
+              })
+            );
+          } else if (interaction.annotationType === "erase") {
+            onAddElement?.({
+              id,
+              type: "erase",
+              pageNumber: currentPage,
+              x,
+              y,
+              width,
+              height,
+              rotation: 0,
+              style: {
+                backgroundColor: eraserColor,
+                opacity: 1,
+              },
+            });
+          }
+        }
+      }
+
+      setInteraction(null);
+      dragStartedRef.current = false;
+    };
 
 
     window.addEventListener(
@@ -1139,18 +1134,18 @@ if (isAnnotation || isShape) {
     currentPage,
     onUpdateElement,
     onAddElement,
-      eraserColor,
-       onRegionSelectionChange,
-onPdfCopyRegionChange,
-updatePdfCopyRegion,
-       
+    eraserColor,
+    onRegionSelectionChange,
+    onPdfCopyRegionChange,
+    updatePdfCopyRegion,
+
   ]);
 
   // --------------------------------------------------
   // CANVAS CLICK
   // --------------------------------------------------
 
-   const handleCanvasClick = (event) => {
+  const handleCanvasClick = (event) => {
     // Get the click position relative to the editor canvas.
     const coordinates = screenToEditor({
       clientX: event.clientX,
@@ -1162,17 +1157,17 @@ updatePdfCopyRegion,
     // --------------------------------------------------
     // PLACE SIGNATURE
     // --------------------------------------------------
-   if (activeTool === "signature-place") {
-  if (pendingSignatureSrc && onPlaceSignature) {
-    onPlaceSignature(
-      coordinates.x,
-      coordinates.y,
-      pendingSignatureSrc
-    );
-  }
+    if (activeTool === "signature-place") {
+      if (pendingSignatureSrc && onPlaceSignature) {
+        onPlaceSignature(
+          coordinates.x,
+          coordinates.y,
+          pendingSignatureSrc
+        );
+      }
 
-  return;
-}
+      return;
+    }
 
     // --------------------------------------------------
     // PLACE TICK MARK
@@ -1234,28 +1229,27 @@ updatePdfCopyRegion,
     // ----------------------------------------------
     // TEXT
     // ----------------------------------------------
-if (element.type === "erase") {
-  return (
-    <div
-      className="h-full w-full"
-      style={{
-        backgroundColor:
-          element.style?.backgroundColor ??
-          "#FFFFFF",
-        opacity: 1,
-      }}
-    />
-  );
-}
+    if (element.type === "erase") {
+      return (
+        <div
+          className="h-full w-full"
+          style={{
+            backgroundColor:
+              element.style?.backgroundColor ??
+              "#FFFFFF",
+            opacity: 1,
+          }}
+        />
+      );
+    }
     if (element.type === "text") {
       return (
         <>
           <div
-            className={`h-full w-full overflow-hidden whitespace-pre-wrap p-2 ${
-              isEditing
+            className={`h-full w-full overflow-hidden whitespace-pre-wrap p-2 ${isEditing
                 ? "pointer-events-none opacity-0"
                 : ""
-            }`}
+              }`}
             style={{
               fontSize:
                 (elementStyle.fontSize ||
@@ -1332,31 +1326,31 @@ if (element.type === "erase") {
         ...(element.crop ?? {}),
       };
 
-      
-return (
-  <div
-    className="h-full w-full overflow-hidden"
-    style={{
-      pointerEvents:
-        activeTool === "highlight" ||
-        activeTool === "erase"
-          ? "none"
-          : "auto",
-    }}
-  >
-    <img
-      src={element.src}
-      alt=""
-      className="h-full w-full object-contain"
-      style={{
-        opacity: element.opacity ?? 1,
-        clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
-        pointerEvents: "none",
-      }}
-      draggable={false}
-    />
-  </div>
-);
+
+      return (
+        <div
+          className="h-full w-full overflow-hidden"
+          style={{
+            pointerEvents:
+              activeTool === "highlight" ||
+                activeTool === "erase"
+                ? "none"
+                : "auto",
+          }}
+        >
+          <img
+            src={element.src}
+            alt=""
+            className="h-full w-full object-contain"
+            style={{
+              opacity: element.opacity ?? 1,
+              clipPath: `inset(${crop.top}% ${crop.right}% ${crop.bottom}% ${crop.left}%)`,
+              pointerEvents: "none",
+            }}
+            draggable={false}
+          />
+        </div>
+      );
 
     }
 
@@ -1364,19 +1358,19 @@ return (
     // SHAPE
     // ----------------------------------------------
 
-    
-if (element.type === "shape") {
-  return (
-    <div className="h-full w-full">
-      <ShapeGraphic
-        shape={element.shape || "rectangle"}
-        style={elementStyle}
-        flipX={element.flipX}
-        flipY={element.flipY}
-      />
-    </div>
-  );
-}
+
+    if (element.type === "shape") {
+      return (
+        <div className="h-full w-full">
+          <ShapeGraphic
+            shape={element.shape || "rectangle"}
+            style={elementStyle}
+            flipX={element.flipX}
+            flipY={element.flipY}
+          />
+        </div>
+      );
+    }
 
 
     // ----------------------------------------------
@@ -1421,7 +1415,7 @@ if (element.type === "shape") {
                 1,
                 (elementStyle.strokeWidth ||
                   2) *
-                  scale,
+                scale,
               ),
 
               backgroundColor:
@@ -1450,7 +1444,7 @@ if (element.type === "shape") {
                 1,
                 (elementStyle.strokeWidth ||
                   2) *
-                  scale,
+                scale,
               ),
 
               backgroundColor:
@@ -1480,14 +1474,11 @@ if (element.type === "shape") {
       const path = points
         .map(
           (point, index) =>
-            `${
-              index === 0
-                ? "M"
-                : "L"
-            } ${
-              point.x * scale
-            } ${
-              point.y * scale
+            `${index === 0
+              ? "M"
+              : "L"
+            } ${point.x * scale
+            } ${point.y * scale
             }`,
         )
         .join(" ");
@@ -1541,7 +1532,7 @@ if (element.type === "shape") {
         />
       );
     }
-        // ----------------------------------------------
+    // ----------------------------------------------
     // TICK MARK
     // ----------------------------------------------
 
@@ -1556,13 +1547,13 @@ if (element.type === "shape") {
           }}
         >
           <path
-  d="M 5 21 L 15 31 L 35 8"
-  fill="none"
-  stroke={element.style?.color ?? "#000000"}
-  strokeWidth={element.style?.strokeWidth ?? 3}
-  strokeLinecap="round"
-  strokeLinejoin="round"
-/>
+            d="M 5 21 L 15 31 L 35 8"
+            fill="none"
+            stroke={element.style?.color ?? "#000000"}
+            strokeWidth={element.style?.strokeWidth ?? 3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       );
     }
@@ -1666,136 +1657,175 @@ if (element.type === "shape") {
   // --------------------------------------------------
 
 
-const renderHighlightPreview = () => {
-  // Saved PDF-copy region — separate from region-select.
-if (
-  activeTool === "pdf-region-copy" &&
-  pdfCopyRegion &&
-  pdfCopyRegion.pageNumber === currentPage
-) {
-  return (
-    <div
-      className="absolute z-50 border-2 border-purple-500 bg-purple-400/15"
-      style={{
-        left: pdfCopyRegion.x * scale,
-        top: pdfCopyRegion.y * scale,
-        width: pdfCopyRegion.width * scale,
-        height: pdfCopyRegion.height * scale,
-        boxSizing: "border-box",
-        cursor: "move",
-        pointerEvents: "auto",
-      }}
-      onPointerDown={(event) =>
-        handlePdfRegionPointerDown(
-          event,
-          "move-pdf-copy-region"
-        )
-      }
-    >
-      {/* Remove selection */}
-      <button
-        type="button"
-        title="Remove selection"
-        className="absolute -right-3 -top-3 z-50 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-sm font-bold text-white shadow hover:bg-red-700"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        }}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          removePdfCopyRegion();
-        }}
-      >
-        ×
-      </button>
-
-      {/* Resize corners */}
-      {[
-        { position: "top-left", className: "-left-1.5 -top-1.5" },
-        { position: "top-right", className: "-right-1.5 -top-1.5" },
-        { position: "bottom-left", className: "-left-1.5 -bottom-1.5" },
-        { position: "bottom-right", className: "-right-1.5 -bottom-1.5" },
-      ].map((handle) => (
-        <button
-          key={handle.position}
-          type="button"
-          title={`Resize ${handle.position}`}
-          className={`absolute ${handle.className} z-40 h-3 w-3 rounded-sm border border-purple-700 bg-white shadow`}
-          style={{ cursor: `${handle.position}-resize` }}
+  const renderHighlightPreview = () => {
+    // Saved PDF-copy region — separate from region-select.
+    if (
+      activeTool === "pdf-region-copy" &&
+      pdfCopyRegion &&
+      pdfCopyRegion.pageNumber === currentPage
+    ) {
+      return (
+        <div
+          className="absolute z-50 border-2 border-purple-500 bg-purple-400/15"
+          style={{
+            left: pdfCopyRegion.x * scale,
+            top: pdfCopyRegion.y * scale,
+            width: pdfCopyRegion.width * scale,
+            height: pdfCopyRegion.height * scale,
+            boxSizing: "border-box",
+            cursor: "move",
+            pointerEvents: "auto",
+          }}
           onPointerDown={(event) =>
             handlePdfRegionPointerDown(
               event,
-              "resize-pdf-copy-region",
-              handle.position
+              "move-pdf-copy-region"
             )
           }
+        >
+          {/* Remove selection */}
+          <button
+            type="button"
+            title="Remove selection"
+            className="absolute -right-3 -top-3 z-50 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-sm font-bold text-white shadow hover:bg-red-700"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              removePdfCopyRegion();
+            }}
+          >
+            ×
+          </button>
+
+          {/* Resize corners */}
+          {[
+            { position: "top-left", className: "-left-1.5 -top-1.5" },
+            { position: "top-right", className: "-right-1.5 -top-1.5" },
+            { position: "bottom-left", className: "-left-1.5 -bottom-1.5" },
+            { position: "bottom-right", className: "-right-1.5 -bottom-1.5" },
+          ].map((handle) => (
+            <button
+              key={handle.position}
+              type="button"
+              title={`Resize ${handle.position}`}
+              className={`absolute ${handle.className} z-40 h-3 w-3 rounded-sm border border-purple-700 bg-white shadow`}
+              style={{ cursor: `${handle.position}-resize` }}
+              onPointerDown={(event) =>
+                handlePdfRegionPointerDown(
+                  event,
+                  "resize-pdf-copy-region",
+                  handle.position
+                )
+              }
+            />
+          ))}
+        </div>
+      );
+
+    }
+
+    // Preview while drawing a new PDF-copy region.
+    if (
+      activeTool === "pdf-region-copy" &&
+      interaction?.type === "create-pdf-copy-region"
+    ) {
+      const x = Math.min(
+        interaction.startX,
+        interaction.currentX
+      );
+
+      const y = Math.min(
+        interaction.startY,
+        interaction.currentY
+      );
+
+      return (
+        <div
+          className="pointer-events-none absolute z-50 border-2 border-purple-500 bg-purple-400/15"
+          style={{
+            left: x * scale,
+            top: y * scale,
+            width:
+              Math.abs(
+                interaction.currentX - interaction.startX
+              ) * scale,
+            height:
+              Math.abs(
+                interaction.currentY - interaction.startY
+              ) * scale,
+            boxSizing: "border-box",
+          }}
         />
-      ))}
-    </div>
-  );
+      );
+    }
+    // Show the saved region after drawing has finished.
+    if (
+      activeTool === "region-select" &&
+      regionSelection &&
+      regionSelection.pageNumber === currentPage
+    ) {
+      return (
+        <div
+          className="pointer-events-none absolute z-50 border-2 border-blue-500 bg-blue-400/15"
+          style={{
+            left: regionSelection.x * scale,
+            top: regionSelection.y * scale,
+            width: regionSelection.width * scale,
+            height: regionSelection.height * scale,
+            boxSizing: "border-box",
+          }}
+        />
+      );
+    }
 
-}
+    // Show the region while the user is dragging.
+    if (
+      activeTool === "region-select" &&
+      interaction?.type === "create-region"
+    ) {
+      const x = Math.min(
+        interaction.startX,
+        interaction.currentX
+      );
 
-// Preview while drawing a new PDF-copy region.
-if (
-  activeTool === "pdf-region-copy" &&
-  interaction?.type === "create-pdf-copy-region"
-) {
-  const x = Math.min(
-    interaction.startX,
-    interaction.currentX
-  );
+      const y = Math.min(
+        interaction.startY,
+        interaction.currentY
+      );
 
-  const y = Math.min(
-    interaction.startY,
-    interaction.currentY
-  );
+      return (
+        <div
+          className="pointer-events-none absolute z-50 border-2 border-blue-500 bg-blue-400/15"
+          style={{
+            left: x * scale,
+            top: y * scale,
+            width:
+              Math.abs(interaction.currentX - interaction.startX) *
+              scale,
+            height:
+              Math.abs(interaction.currentY - interaction.startY) *
+              scale,
+            boxSizing: "border-box",
+          }}
+        />
+      );
+    }
 
-  return (
-    <div
-      className="pointer-events-none absolute z-50 border-2 border-purple-500 bg-purple-400/15"
-      style={{
-        left: x * scale,
-        top: y * scale,
-        width:
-          Math.abs(
-            interaction.currentX - interaction.startX
-          ) * scale,
-        height:
-          Math.abs(
-            interaction.currentY - interaction.startY
-          ) * scale,
-        boxSizing: "border-box",
-      }}
-    />
-  );
-}
-  // Show the saved region after drawing has finished.
-  if (
-  activeTool === "region-select" &&
-  regionSelection &&
-  regionSelection.pageNumber === currentPage
-) {
-    return (
-      <div
-        className="pointer-events-none absolute z-50 border-2 border-blue-500 bg-blue-400/15"
-        style={{
-          left: regionSelection.x * scale,
-          top: regionSelection.y * scale,
-          width: regionSelection.width * scale,
-          height: regionSelection.height * scale,
-          boxSizing: "border-box",
-        }}
-      />
-    );
-  }
+    // Keep your existing annotation and shape previews.
+    if (
+      !interaction ||
+      (
+        interaction.type !== "create-annotation" &&
+        interaction.type !== "create-shape"
+      )
+    ) {
+      return null;
+    }
 
-  // Show the region while the user is dragging.
-if (
-  activeTool === "region-select" &&
-  interaction?.type === "create-region"
-) {
     const x = Math.min(
       interaction.startX,
       interaction.currentX
@@ -1806,103 +1836,64 @@ if (
       interaction.currentY
     );
 
-    return (
-      <div
-        className="pointer-events-none absolute z-50 border-2 border-blue-500 bg-blue-400/15"
-        style={{
-          left: x * scale,
-          top: y * scale,
-          width:
-            Math.abs(interaction.currentX - interaction.startX) *
-            scale,
-          height:
-            Math.abs(interaction.currentY - interaction.startY) *
-            scale,
-          boxSizing: "border-box",
-        }}
-      />
+    const width = Math.abs(
+      interaction.currentX - interaction.startX
     );
-  }
 
-  // Keep your existing annotation and shape previews.
-  if (
-    !interaction ||
-    (
-      interaction.type !== "create-annotation" &&
-      interaction.type !== "create-shape"
-    )
-  ) {
-    return null;
-  }
+    const height = Math.abs(
+      interaction.currentY - interaction.startY
+    );
 
-  const x = Math.min(
-    interaction.startX,
-    interaction.currentX
-  );
+    if (interaction.type === "create-shape") {
+      return (
+        <div
+          className="pointer-events-none absolute z-40"
+          style={{
+            left: x * scale,
+            top: y * scale,
+            width: Math.max(width, 5) * scale,
+            height: Math.max(height, 4) * scale,
+            opacity: 0.85,
+          }}
+        >
+          <ShapeGraphic
+            shape={SHAPE_TOOLS[interaction.annotationType]}
+            style={{
+              fill: "transparent",
+              stroke: "#2563EB",
+              strokeWidth: 2,
+            }}
+            flipX={interaction.currentX < interaction.startX}
+            flipY={interaction.currentY < interaction.startY}
+          />
+        </div>
+      );
+    }
 
-  const y = Math.min(
-    interaction.startY,
-    interaction.currentY
-  );
-
-  const width = Math.abs(
-    interaction.currentX - interaction.startX
-  );
-
-  const height = Math.abs(
-    interaction.currentY - interaction.startY
-  );
-
-  if (interaction.type === "create-shape") {
     return (
       <div
         className="pointer-events-none absolute z-40"
         style={{
           left: x * scale,
           top: y * scale,
-          width: Math.max(width, 5) * scale,
-          height: Math.max(height, 4) * scale,
-          opacity: 0.85,
+          width: width * scale,
+          height: height * scale,
+          backgroundColor:
+            interaction.annotationType === "erase"
+              ? eraserColor
+              : "#FFFF00",
+          opacity:
+            interaction.annotationType === "erase"
+              ? 1
+              : 0.4,
+          border:
+            interaction.annotationType === "erase"
+              ? "1px dashed #64748b"
+              : "1px dashed rgba(234, 179, 8, 0.8)",
         }}
-      >
-        <ShapeGraphic
-          shape={SHAPE_TOOLS[interaction.annotationType]}
-          style={{
-            fill: "transparent",
-            stroke: "#2563EB",
-            strokeWidth: 2,
-          }}
-          flipX={interaction.currentX < interaction.startX}
-          flipY={interaction.currentY < interaction.startY}
-        />
-      </div>
+      />
     );
-  }
-
-  return (
-    <div
-      className="pointer-events-none absolute z-40"
-      style={{
-        left: x * scale,
-        top: y * scale,
-        width: width * scale,
-        height: height * scale,
-        backgroundColor:
-          interaction.annotationType === "erase"
-            ? eraserColor
-            : "#FFFF00",
-        opacity:
-          interaction.annotationType === "erase"
-            ? 1
-            : 0.4,
-        border:
-          interaction.annotationType === "erase"
-            ? "1px dashed #64748b"
-            : "1px dashed rgba(234, 179, 8, 0.8)",
-      }}
-    />
-  );
-};
+  };
 
   // --------------------------------------------------
   // RENDER
@@ -1912,18 +1903,17 @@ if (
     <div
       ref={canvasRef}
       data-editor-canvas="true"
-    
-className={`relative inline-block ${
-  activeTool === "text"
-    ? "cursor-text"
-: activeTool === "highlight" ||
-    activeTool === "erase" ||
-   activeTool === "region-select" ||
-activeTool === "pdf-region-copy" ||
-isShapeTool(activeTool)
-  ? "cursor-crosshair"
-  : ""
-}`}
+
+      className={`relative inline-block ${activeTool === "text"
+          ? "cursor-text"
+          : activeTool === "highlight" ||
+            activeTool === "erase" ||
+            activeTool === "region-select" ||
+            activeTool === "pdf-region-copy" ||
+            isShapeTool(activeTool)
+            ? "cursor-crosshair"
+            : ""
+        }`}
 
       onPointerDown={
         handleAnnotationPointerDown
@@ -1934,140 +1924,138 @@ isShapeTool(activeTool)
     >
       {children}
 
-{elements.map((element) => {
-  const isSelected =
-    selectedElementId === element.id;
+      {elements.map((element) => {
+        const isSelected =
+          selectedElementId === element.id;
 
-  const isForegroundElement = [
-    "erase",
-    "highlight",
-    "text",
-    "signature",
-    "tick",
-    "shape",
-    "drawing",
-    "underline",
-    "strikethrough",
-    "stamp",
-    "link",
-    "redact",
-  ].includes(element.type);
+        const isForegroundElement = [
+          "erase",
+          "highlight",
+          "text",
+          "signature",
+          "tick",
+          "shape",
+          "drawing",
+          "underline",
+          "strikethrough",
+          "stamp",
+          "link",
+          "redact",
+        ].includes(element.type);
 
-  const isEditing =
-    editingTextId === element.id;
+        const isEditing =
+          editingTextId === element.id;
 
-          return (
-            <div
-              key={element.id}
-              data-editor-element="true"
-             className={`absolute ${
-  isForegroundElement
-    ? "z-40"
-    : isSelected
-      ? "z-30"
-      : "z-20"
-}`}
-              style={{
-                left:
-                  element.x *
-                  scale,
+        return (
+          <div
+            key={element.id}
+            data-editor-element="true"
+            className={`absolute ${isForegroundElement
+                ? "z-40"
+                : isSelected
+                  ? "z-30"
+                  : "z-20"
+              }`}
+            style={{
+              left:
+                element.x *
+                scale,
 
-                top:
-                  element.y *
-                  scale,
+              top:
+                element.y *
+                scale,
 
-                width:
-                  element.width
-                    ? element.width *
-                      scale
-                    : undefined,
+              width:
+                element.width
+                  ? element.width *
+                  scale
+                  : undefined,
 
-                height:
-                  element.height
-                    ? element.height *
-                      scale
-                    : undefined,
+              height:
+                element.height
+                  ? element.height *
+                  scale
+                  : undefined,
 
-                transform: `rotate(${
-                  element.rotation ||
-                  0
+              transform: `rotate(${element.rotation ||
+                0
                 }deg)`,
 
-                transformOrigin:
-                  "center",
-              }}
-              onPointerDown={(
+              transformOrigin:
+                "center",
+            }}
+            onPointerDown={(
+              event,
+            ) =>
+              handleElementPointerDown(
                 event,
-              ) =>
-                handleElementPointerDown(
-                  event,
-                  element,
-                )
-              }
-              onClick={(event) => {
-  // Only stop the click when selecting an existing element.
-  // For placement tools, let the click reach the canvas.
-  if (activeTool === "select") {
-    event.stopPropagation();
-    selectElement(element);
-  }
-}}
-              onDoubleClick={(
-                event,
-              ) =>
-                handleElementDoubleClick(
-                  event,
-                  element,
-                )
-              }
-            >
-              {renderElement(
                 element,
-              )}
+              )
+            }
+            onClick={(event) => {
+              // Only stop the click when selecting an existing element.
+              // For placement tools, let the click reach the canvas.
+              if (activeTool === "select") {
+                event.stopPropagation();
+                selectElement(element);
+              }
+            }}
+            onDoubleClick={(
+              event,
+            ) =>
+              handleElementDoubleClick(
+                event,
+                element,
+              )
+            }
+          >
+            {renderElement(
+              element,
+            )}
 
-              {isSelected && (
-                <SelectionBox
-                  element={element}
-                  isEditing={
-                    isEditing
-                  }
-                  onDelete={() => {
-                    setEditingTextId(
-                      null,
-                    );
+            {isSelected && (
+              <SelectionBox
+                element={element}
+                isEditing={
+                  isEditing
+                }
+                onDelete={() => {
+                  setEditingTextId(
+                    null,
+                  );
 
-                    onDelete(
-                      element.id,
-                    );
-                  }}
-                  onResizeStart={(
+                  onDelete(
+                    element.id,
+                  );
+                }}
+                onResizeStart={(
+                  event,
+                  position,
+                ) =>
+                  handleResizeStart(
                     event,
                     position,
-                  ) =>
-                    handleResizeStart(
-                      event,
-                      position,
-                      element,
-                    )
-                  }
-                  onRotateStart={(
+                    element,
+                  )
+                }
+                onRotateStart={(
+                  event,
+                ) =>
+                  handleRotateStart(
                     event,
-                  ) =>
-                    handleRotateStart(
-                      event,
-                      element,
-                    )
-                  }
-                  onEdit={() =>
-                    handleEdit(
-                      element,
-                    )
-                  }
-                />
-              )}
-            </div>
-          );
-        },
+                    element,
+                  )
+                }
+                onEdit={() =>
+                  handleEdit(
+                    element,
+                  )
+                }
+              />
+            )}
+          </div>
+        );
+      },
       )}
 
       {renderHighlightPreview()}
