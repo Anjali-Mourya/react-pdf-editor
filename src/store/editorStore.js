@@ -137,6 +137,8 @@ const sessionsRef = useRef(new Map());
   const getSession = (documentId) => {
   return sessionsRef.current.get(documentId) ?? null;
 };
+
+
   // --------------------------------------------------
   // UPDATE ELEMENT
   // --------------------------------------------------
@@ -682,44 +684,67 @@ const resetEditor = useCallback(() => {
   // --------------------------------------------------
   // RESTORE A DOCUMENT SESSION
   // --------------------------------------------------
-  const loadSession = useCallback((documentId) => {
-    if (historyTimerRef.current) {
-      clearTimeout(historyTimerRef.current);
-      historyTimerRef.current = null;
-    }
+ 
+const loadSession = useCallback((documentId) => {
+  if (historyTimerRef.current) {
+    clearTimeout(historyTimerRef.current);
+    historyTimerRef.current = null;
+  }
 
-    const session = sessionsRef.current.get(documentId);
+  const session = sessionsRef.current.get(documentId);
 
-    // This PDF has not been edited before.
-    if (!session) {
-      resetEditor();
+  // This PDF has not been edited before.
+  if (!session) {
+    resetEditor();
+    return false;
+  }
+
+  const restoredElements = [...(session.elements || [])];
+
+  elementsRef.current = restoredElements;
+
+  pastRef.current = [...(session.past || [])];
+  futureRef.current = [...(session.future || [])];
+
+  lastUpdatedElementIdRef.current = null;
+
+  setElements(restoredElements);
+
+  setSelectedElementId(session.selectedElementId ?? null);
+  setActiveTool(session.activeTool || "select");
+
+  setSelectedPdfText(session.selectedPdfText ?? null);
+  setRemovedPdfTexts([...(session.removedPdfTexts || [])]);
+  setEditedTexts([...(session.editedTexts || [])]);
+
+  setOcrWords([...(session.ocrWords || [])]);
+  setSelectedOcrWord(session.selectedOcrWord ?? null);
+  setEditedOcrWords([...(session.editedOcrWords || [])]);
+  setRemovedOcrWords([...(session.removedOcrWords || [])]);
+
+  setCopiedElement(session.copiedElement ?? null);
+
+  refreshHistory();
+
+  return true;
+}, [resetEditor, refreshHistory]);
+
+
+const restoreSession = useCallback(
+  (documentId, session) => {
+    if (!documentId || !session) {
       return false;
     }
 
-    const restoredElements = [...session.elements];
+    // Store Firebase session against the document ID.
+    sessionsRef.current.set(documentId, session);
 
-    elementsRef.current = restoredElements;
-    pastRef.current = [...session.past];
-    futureRef.current = [...session.future];
-    lastUpdatedElementIdRef.current = null;
+    // Restore all editing information.
+    return loadSession(documentId);
+  },
+  [loadSession]
+);
 
-    setElements(restoredElements);
-    setSelectedElementId(session.selectedElementId);
-    setActiveTool(session.activeTool);
-    setSelectedPdfText(session.selectedPdfText);
-    setRemovedPdfTexts([...session.removedPdfTexts]);
-    setEditedTexts([...session.editedTexts]);
-
-    setOcrWords([...session.ocrWords]);
-    setSelectedOcrWord(session.selectedOcrWord);
-    setEditedOcrWords([...session.editedOcrWords]);
-    setRemovedOcrWords([...session.removedOcrWords]);
-
-    setCopiedElement(session.copiedElement);
-
-    refreshHistory();
-    return true;
-  }, [resetEditor, refreshHistory]);
   // --------------------------------------------------
   // RETURN STORE
   // --------------------------------------------------
@@ -777,6 +802,7 @@ const resetEditor = useCallback(() => {
 saveSession,
 loadSession,
   getSession,
+  restoreSession 
   };
 }
 

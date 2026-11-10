@@ -18,6 +18,12 @@ import {
   downloadPdf,
   savePdfAs
 } from "../services/pdf/pdfWriter";
+import {
+  saveRecentHistory,
+  getRecentHistory,
+  restoreRecentHistory,
+  deleteRecentHistory,
+} from "../services/history/recentHistoryService";
 
 
 function PdfEditor() {
@@ -25,7 +31,7 @@ function PdfEditor() {
 
   const { elements, selectedElementId, activeTool, selectedPdfText, removedPdfTexts, editedTexts, setActiveTool, setSelectedElementId,
     addElement, updateElement, deleteElement, copyElement, pasteElement, cutElement, duplicateElement, hasCopiedElement, undo, redo,
-    selectPdfText, editPdfText, removePdfText, clearSelection, ocrWords, selectedOcrWord, editedOcrWords, removedOcrWords, setRecognizedOcrWords,selectOcrWord, editOcrWord, removeOcrWord, resetEditor, saveSession, loadSession, getSession, } = useEditorStore();
+    selectPdfText, editPdfText, removePdfText, clearSelection, ocrWords, selectedOcrWord, editedOcrWords, removedOcrWords, setRecognizedOcrWords,selectOcrWord, editOcrWord, removeOcrWord, resetEditor, saveSession, loadSession, getSession,restoreSession, } = useEditorStore();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
@@ -48,10 +54,11 @@ function PdfEditor() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [eraserColor, setEraserColor] = useState("#FFFFFF");
-  const mergeInputRef = useRef(null);
   const [mergeFiles, setMergeFiles] = useState([]);
   const [merging, setMerging] = useState(false);
   const [mergeError, setMergeError] = useState("");
+  const [recentHistory, setRecentHistory] = useState([]);
+const [historyLoading, setHistoryLoading] = useState(false);
   const multiplePdfInputRef = useRef(null);
   const [showSignatureOptions, setShowSignatureOptions] = useState(false);
   const [showSignaturePad, setShowSignaturePad] = useState(false);
@@ -60,6 +67,26 @@ function PdfEditor() {
   const [signatureStorageError, setSignatureStorageError] = useState("");
   const regionBackgroundCaptureRef = useRef(null);
   const [copiedPdfRegionWithoutBackground, setCopiedPdfRegionWithoutBackground] = useState(null);
+  const historySaveTimerRef = useRef(null);
+const loadRecentHistory = useCallback(async (showLoading = true) => {
+  if (showLoading) {
+    setHistoryLoading(true);
+  }
+
+  try {
+    const history = await getRecentHistory();
+    setRecentHistory(history);
+  } catch (error) {
+    console.error("Failed to load recent history:", error);
+  } finally {
+    if (showLoading) {
+      setHistoryLoading(false);
+    }
+  }
+}, []);
+useEffect(() => {
+  loadRecentHistory();
+}, [loadRecentHistory]);
 
   const handleSelectOcrWord = (word) => {
     if (word) {
@@ -295,6 +322,71 @@ const handlePastePdfRegionWithoutBackground = () => {
     setScale(settings?.scale ?? 1.2);
   };
 
+  useEffect(() => {
+  if (!activeDocumentId || !file || !pdf?.numPages) return;
+
+  // Wait briefly after editing before saving to Firebase.
+  if (historySaveTimerRef.current) {
+    clearTimeout(historySaveTimerRef.current);
+  }
+
+  historySaveTimerRef.current = setTimeout(async () => {
+    try {
+      // Save the latest editing session in the existing editor store.
+      saveSession(activeDocumentId);
+
+      const editorSession = getSession(activeDocumentId);
+
+      if (!editorSession) return;
+
+      // Include page settings with the editing session.
+      const historySession = {
+        ...editorSession,
+        currentPage,
+        scale,
+        pageOrder:
+          pageOrdersByDocumentRef.current.get(activeDocumentId) ??
+          pageOrder,
+      };
+
+     await saveRecentHistory({
+  documentId: activeDocumentId,
+  file,
+  session: historySession,
+});
+
+await loadRecentHistory(false);
+
+    } catch (error) {
+      console.error("Recent history autosave failed:", error);
+    }
+  }, 1500);
+
+  return () => {
+    if (historySaveTimerRef.current) {
+      clearTimeout(historySaveTimerRef.current);
+    }
+  };
+}, [
+  activeDocumentId,
+  file,
+  pdf?.numPages,
+  elements,
+  selectedElementId,
+  activeTool,
+  selectedPdfText,
+  removedPdfTexts,
+  editedTexts,
+  ocrWords,
+  selectedOcrWord,
+  editedOcrWords,
+  removedOcrWords,
+  currentPage,
+  scale,
+  pageOrder,
+  saveSession,
+  getSession,
+]);
   // --------------------------------------------------
   // DOWNLOAD / EXPORT PDF
   // --------------------------------------------------
@@ -483,6 +575,67 @@ const handlePastePdfRegionWithoutBackground = () => {
     loadSession(openedDocumentId);
     restoreDocumentView(openedDocumentId);
   };
+
+// --------------------------------------------------
+// RESTORE PDF FROM RECENT HISTORY
+// --------------------------------------------------
+
+const handleRestoreRecent = async (historyId) => {
+  try {
+    const restored = await restoreRecentHistory(historyId);
+
+    if (!restored?.file) {
+      throw new Error("Unable to restore the original PDF.");
+    }
+
+    // Open or activate the PDF first.
+    const openedDocumentId = await openPdf(restored.file);
+
+    if (!openedDocumentId) {
+      throw new Error("Unable to open the restored PDF.");
+    }
+
+    // Restore the editing session.
+    if (restored.session) {
+      restoreSession(openedDocumentId, restored.session);
+    } else {
+      loadSession(openedDocumentId);
+    }
+
+    // Restore page order.
+    if (restored.session?.pageOrder) {
+      pageOrdersByDocumentRef.current.set(
+        openedDocumentId,
+        restored.session.pageOrder
+      );
+
+      setPageOrder(restored.session.pageOrder);
+    }
+
+    // Restore page and zoom.
+    setCurrentPage(restored.session?.currentPage ?? 1);
+    setScale(restored.session?.scale ?? 1.2);
+
+    await loadRecentHistory(false);
+
+  } catch (error) {
+    console.error("PDF restoration failed:", error);
+    alert(error.message || "Unable to restore this PDF.");
+  }
+};
+// --------------------------------------------------
+// DELETE RECENT HISTORY
+// --------------------------------------------------
+
+const handleDeleteRecent = async (historyId) => {
+  try {
+   await deleteRecentHistory(historyId);
+await loadRecentHistory(false);
+  } catch (error) {
+    console.error("History deletion failed:", error);
+    alert("Unable to delete recent history.");
+  }
+};
 
   const handleDocumentSelect = (documentId) => {
     if (!documentId || documentId === activeDocumentId) return;
@@ -1493,6 +1646,10 @@ const handlePastePdfRegionWithoutBackground = () => {
           currentPage={currentPage}
           onPageSelect={setCurrentPage}
           pageOrder={pageOrder}
+            recentHistory={recentHistory}
+  onRestoreRecent={handleRestoreRecent}
+  onDeleteRecent={handleDeleteRecent}
+  historyLoading={historyLoading}
         />
 
         {/* MAIN EDITOR */}
