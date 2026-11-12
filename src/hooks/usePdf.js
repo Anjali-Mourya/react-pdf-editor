@@ -34,7 +34,7 @@ function usePdf() {
   const pdf = activeDocument?.pdf ?? null;
   const file = activeDocument?.file ?? null;
 
-  const openPdf = useCallback(async (selectedFile) => {
+  const openPdf = useCallback(async (selectedFile, preferredDocumentId = null) => {
     if (!selectedFile) return false;
 
     const isPdf =
@@ -91,11 +91,11 @@ return false;
           return duplicate;
         }
 
-        const newDocument = {
-          id: createDocumentId(),
-          file: selectedFile,
-          pdf: loadedPdf,
-        };
+       const newDocument = {
+  id: preferredDocumentId || createDocumentId(),
+  file: selectedFile,
+  pdf: loadedPdf,
+};
 
         const nextDocuments = [
           ...documentsRef.current,

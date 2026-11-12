@@ -1,4 +1,5 @@
 
+import { useState } from "react";
 import PageThumbnail from "../pdf/PageThumbnail";
 
 function LeftSidebar({
@@ -7,102 +8,178 @@ function LeftSidebar({
   onDocumentSelect,
   onRemoveDocument,
   pdf,
+  recentHistory = [],
+  onRestoreRecent,
+  onDeleteRecent,
   currentPage,
   onPageSelect,
   pageOrder = [],
 }) {
+  const [activeSidebarTab, setActiveSidebarTab] = useState("open");
   return (
     <aside className="flex w-60 shrink-0 flex-col overflow-hidden border-r border-gray-200 bg-gray-50">
-      {/* OPEN DOCUMENTS */}
-      <div className="shrink-0 border-b border-gray-200 bg-white">
-        <div className="px-4 pt-4">
-          <h2 className="text-sm font-semibold text-gray-900">
-            PDF Workspace
-          </h2>
-        </div>
+     
+{/* DOCUMENTS AND RECENT HISTORY */}
+<div className="shrink-0 border-b border-gray-200 bg-white">
+  <div className="px-4 pt-4">
+    <h2 className="text-sm font-semibold text-gray-900">
+      PDF Workspace
+    </h2>
+  </div>
 
-        <div className="mt-3 border-b border-gray-200 px-4 py-3">
-          <h3 className="text-xs font-medium text-blue-600">
-            Open PDFs ({documents.length})
-          </h3>
-        </div>
+  {/* Tabs */}
+  <div className="mt-3 flex border-b border-gray-200">
+    <button
+      type="button"
+      onClick={() => setActiveSidebarTab("open")}
+      className={`flex-1 cursor-pointer border-b-2 px-3 py-3 text-xs font-medium ${
+        activeSidebarTab === "open"
+          ? "border-blue-600 text-blue-600"
+          : "border-transparent text-gray-500"
+      }`}
+    >
+      Open PDFs ({documents.length})
+    </button>
 
-        <div className="max-h-52 overflow-y-auto px-2 py-3">
-          {documents.length === 0 ? (
-            <p className="px-2 py-3 text-sm text-gray-400">
-              No PDFs uploaded
+    <button
+      type="button"
+      onClick={() => setActiveSidebarTab("recent")}
+      className={`flex-1 cursor-pointer border-b-2 px-3 py-3 text-xs font-medium ${
+        activeSidebarTab === "recent"
+          ? "border-blue-600 text-blue-600"
+          : "border-transparent text-gray-500"
+      }`}
+    >
+      Recent ({recentHistory.length})
+    </button>
+  </div>
+
+  {/* Open PDFs */}
+  {activeSidebarTab === "open" && (
+    <div className="max-h-52 overflow-y-auto px-2 py-3">
+      {documents.length === 0 ? (
+        <p className="px-2 py-3 text-sm text-gray-400">
+          No PDFs uploaded
+        </p>
+      ) : (
+        documents.map((document) => {
+          const isActive = document.id === activeDocumentId;
+
+          return (
+            <div
+              key={document.id}
+              className={`mb-1 flex items-center gap-1 rounded-lg ${
+                isActive
+                  ? "border border-blue-200 bg-blue-50"
+                  : "border border-transparent"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => onDocumentSelect?.(document.id)}
+                title={document.file.name}
+                className="flex cursor-pointer min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={`block truncate text-xs font-medium ${
+                      isActive ? "text-blue-700" : "text-gray-700"
+                    }`}
+                  >
+                    {document.file.name}
+                  </span>
+
+                  <span className="mt-1 block text-[11px] text-gray-500">
+                    {isActive
+                      ? pageOrder.length
+                      : document.pdf.numPages}{" "}
+                    pages
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                title={`Remove ${document.file.name}`}
+                aria-label={`Remove ${document.file.name}`}
+                onClick={() => onRemoveDocument?.(document.id)}
+                className="mr-1 cursor-pointer  shrink-0 rounded-md px-2 py-1 text-lg leading-none text-gray-400 hover:bg-red-100 hover:text-red-600"
+              >
+                ×
+              </button>
+            </div>
+          );
+        })
+      )}
+    </div>
+  )}
+
+  {/* Recent History */}
+  {activeSidebarTab === "recent" && (
+    <div className="max-h-52 overflow-y-auto px-2 py-3">
+      {recentHistory.length === 0 ? (
+        <p className="px-2 py-3 text-sm text-gray-400">
+          No recent PDFs
+        </p>
+      ) : (
+        recentHistory.map((item) => (
+          <div
+            key={item.id}
+            className="mb-2 rounded-lg border border-gray-200 bg-white p-2"
+          >
+            <p
+              className="truncate text-xs font-medium text-gray-700"
+              title={item.fileName}
+            >
+              {item.fileName}
             </p>
-          ) : (
-            documents.map((document) => {
-              const isActive = document.id === activeDocumentId;
 
-              return (
-                <div
-                  key={document.id}
-                  className={`mb-1 flex items-center gap-1 rounded-lg ${
-                    isActive
-                      ? "border border-blue-200 bg-blue-50"
-                      : "border border-transparent"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onDocumentSelect?.(document.id)}
-                    title={document.file.name}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-left"
-                  >
-                    <span className="shrink-0 text-red-500">
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <path d="M14 2v6h6" />
-                        <path d="M8 13h8M8 17h8" />
-                      </svg>
-                    </span>
+            <p className="mt-1 text-[11px] text-gray-500">
+              Last opened/edited:{" "}
+              {new Date(item.updatedAt).toLocaleDateString()}
+            </p>
+            <div className="mt-2 flex items-center justify-between">
+  <button
+    type="button"
+    onClick={() => onRestoreRecent?.(item)}
+    className="rounded cursor-pointer px-2 py-1 text-xs font-medium bg-blue-500 text-white hover:bg-blue-600"
+  >
+    Reopen PDF →
+  </button>
 
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={`block truncate text-xs font-medium ${
-                          isActive ? "text-blue-700" : "text-gray-700"
-                        }`}
-                      >
-                        {document.file.name}
-                      </span>
+  <button
+    type="button"
+    onClick={() => onDeleteRecent?.(item.id)}
+    title="Delete PDF"
+    aria-label={`Delete ${item.fileName}`}
+    className="rounded-md cursor-pointer p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"
+  >
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  </button>
+</div>
+          </div>
+        ))
+      )}
+    </div>
+  )}
+</div>
 
-                      <span className="mt-1 block text-[11px] text-gray-500">
-                        {isActive
-                          ? pageOrder.length
-                          : document.pdf.numPages}{" "}
-                        pages
-                      </span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    title={`Remove ${document.file.name}`}
-                    aria-label={`Remove ${document.file.name}`}
-                    onClick={() => onRemoveDocument?.(document.id)}
-                    className="mr-1 shrink-0 rounded-md px-2 py-1 text-lg leading-none text-gray-400 hover:bg-red-100 hover:text-red-600"
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
 
       {/* EXISTING PAGES SECTION */}
       <div className="min-h-0 flex-1 overflow-y-auto">

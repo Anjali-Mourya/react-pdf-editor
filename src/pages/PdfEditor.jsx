@@ -18,13 +18,25 @@ import {
   downloadPdf,
   savePdfAs
 } from "../services/pdf/pdfWriter";
+import {
+  saveRecentHistory,
+  getRecentHistory,
+  // restoreRecentHistory,
+  deleteRecentHistory,
+} from "../services/history/recentHistoryService";
+import {
+  savePdfFile,
+  savePdfSession,
+  getPdfFile,
+  getPdfSession,
+} from "../services/history/recentHistoryDB";
 
 function PdfEditor() {
   const { documents, activeDocumentId, pdf, file, loading, error, openPdf, selectDocument, removeDocument, } = usePdf();
 
   const { elements, selectedElementId, activeTool, selectedPdfText, removedPdfTexts, editedTexts, setActiveTool, setSelectedElementId,
     addElement, updateElement, deleteElement, copyElement, pasteElement, cutElement, duplicateElement, hasCopiedElement, undo, redo,
-    selectPdfText, editPdfText, removePdfText, clearSelection, ocrWords, selectedOcrWord, editedOcrWords, removedOcrWords, setRecognizedOcrWords,selectOcrWord, editOcrWord, removeOcrWord, resetEditor, saveSession, loadSession, getSession } = useEditorStore();
+    selectPdfText, editPdfText, removePdfText, clearSelection, ocrWords, selectedOcrWord, editedOcrWords, removedOcrWords, setRecognizedOcrWords,selectOcrWord, editOcrWord, removeOcrWord, resetEditor, saveSession, loadSession, getSession,restoreSession } = useEditorStore();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
@@ -58,6 +70,7 @@ function PdfEditor() {
   const [signatureStorageError, setSignatureStorageError] = useState("");
   const regionBackgroundCaptureRef = useRef(null);
   const [copiedPdfRegionWithoutBackground, setCopiedPdfRegionWithoutBackground] = useState(null);
+  const [recentHistory, setRecentHistory] = useState([]);
 
 
 
@@ -123,7 +136,27 @@ function PdfEditor() {
   }, [activeDocumentId, pdf?.numPages]);
 
 
+useEffect(() => {
+  let isMounted = true;
 
+  const loadRecentFiles = async () => {
+    try {
+      const history = await getRecentHistory();
+
+      if (isMounted) {
+        setRecentHistory(history);
+      }
+    } catch (error) {
+      console.error("Unable to load Recent History:", error);
+    }
+  };
+
+  loadRecentFiles();
+
+  return () => {
+    isMounted = false;
+  };
+}, []);
 
 
   const handleCopyPdfRegion = async () => {
@@ -295,13 +328,54 @@ const handlePastePdfRegionWithoutBackground = () => {
     setScale(settings?.scale ?? 1.2);
   };
 
+  const saveDocumentToRecentHistory = async (
+  documentId,
+  documentFile
+) => {
+  if (!documentId || !documentFile) return;
+
+  try {
+    // Step 1: Save the original PDF in IndexedDB.
+    await savePdfFile(documentId, documentFile);
+
+    // Step 2: Save only its metadata in localStorage.
+    await saveRecentHistory({
+      id: documentId,
+      documentId,
+      fileName: documentFile.name,
+      fileSize: documentFile.size,
+      fileLastModified: documentFile.lastModified,
+    });
+
+  } catch (error) {
+    console.error("Unable to save Recent History:", error);
+  }
+};
+
 
 useEffect(() => {
   if (!activeDocumentId || !file || !pdf?.numPages) return;
 
-  // Save the editing session locally after a short delay.
-  const timer = setTimeout(() => {
-    saveSession(activeDocumentId);
+  const timer = setTimeout(async () => {
+    try {
+      // First save the latest editing state in memory.
+      saveSession(activeDocumentId);
+
+      // Get the saved editing session.
+      const session = getSession(activeDocumentId);
+
+      if (!session) return;
+
+      // Save the editing session and view settings in IndexedDB.
+      await savePdfSession(activeDocumentId, {
+        editorSession: session,
+        currentPage,
+        scale,
+        pageOrder,
+      });
+    } catch (error) {
+      console.error("Unable to save PDF editing session:", error);
+    }
   }, 1500);
 
   return () => {
@@ -325,7 +399,9 @@ useEffect(() => {
   scale,
   pageOrder,
   saveSession,
+  getSession,
 ]);
+
 
   // --------------------------------------------------
   // DOWNLOAD / EXPORT PDF
@@ -503,18 +579,104 @@ useEffect(() => {
   // --------------------------------------------------
 
 
-  const handleFileSelect = async (selectedFile) => {
-    // Preserve the document that is currently being edited.
-    saveCurrentDocumentState();
+const handleFileSelect = async (selectedFile) => {
+  // Preserve the document that is currently being edited.
+  saveCurrentDocumentState();
 
-    const openedDocumentId = await openPdf(selectedFile);
+  const openedDocumentId = await openPdf(selectedFile);
 
-    if (!openedDocumentId) return;
+  if (!openedDocumentId) return;
 
-    // Restore this document's edits, or start a fresh session.
-    loadSession(openedDocumentId);
-    restoreDocumentView(openedDocumentId);
-  };
+  // Restore this document's editing session.
+  loadSession(openedDocumentId);
+  restoreDocumentView(openedDocumentId);
+
+  // Save the original PDF and its Recent History metadata.
+  await saveDocumentToRecentHistory(
+    openedDocumentId,
+    selectedFile
+  );
+};
+
+const handleRestoreRecent = async (recentItem) => {
+  if (!recentItem?.id) return;
+
+  try {
+    // Preserve the currently active PDF before switching.
+    if (activeDocumentId) {
+      saveSession(activeDocumentId);
+
+      const currentSession = getSession(activeDocumentId);
+
+      if (currentSession) {
+        await savePdfSession(activeDocumentId, {
+          editorSession: currentSession,
+          currentPage,
+          scale,
+          pageOrder,
+        });
+      }
+
+      viewSettingsRef.current.set(activeDocumentId, {
+        currentPage,
+        scale,
+      });
+    }
+
+    // Retrieve the original PDF from IndexedDB.
+    const recentFile = await getPdfFile(recentItem.id);
+
+    if (!recentFile) {
+      alert("The original PDF file could not be found in local storage.");
+      return;
+    }
+
+    // Retrieve its saved editing session.
+    const savedData = await getPdfSession(recentItem.id);
+
+    // Reopen using the original document ID.
+    const openedDocumentId = await openPdf(
+      recentFile,
+      recentItem.documentId || recentItem.id
+    );
+
+    if (!openedDocumentId) {
+      throw new Error("Unable to reopen this PDF.");
+    }
+
+    // Restore the saved editing session.
+    if (savedData?.editorSession) {
+      restoreSession(openedDocumentId, savedData.editorSession);
+    } else {
+      loadSession(openedDocumentId);
+    }
+
+    // Restore page arrangement and viewing settings.
+    if (savedData?.pageOrder?.length) {
+      pageOrdersByDocumentRef.current.set(
+        openedDocumentId,
+        savedData.pageOrder
+      );
+
+      setPageOrder(savedData.pageOrder);
+    }
+
+    viewSettingsRef.current.set(openedDocumentId, {
+      currentPage: savedData?.currentPage ?? 1,
+      scale: savedData?.scale ?? 1.2,
+    });
+
+    setCurrentPage(savedData?.currentPage ?? 1);
+    setScale(savedData?.scale ?? 1.2);
+
+    // Refresh Recent History.
+    setRecentHistory(await getRecentHistory());
+  } catch (error) {
+    console.error("Unable to reopen Recent PDF:", error);
+    alert(error.message || "Unable to reopen this PDF.");
+  }
+};
+
 
 
   const handleDocumentSelect = (documentId) => {
@@ -578,6 +740,18 @@ useEffect(() => {
     }
   };
 
+  const handleDeleteRecent = async (historyId) => {
+  try {
+    await deleteRecentHistory(historyId);
+
+    setRecentHistory((prev) =>
+      prev.filter((item) => item.id !== historyId)
+    );
+  } catch (error) {
+    console.error("Failed to delete recent PDF:", error);
+  }
+};
+
   const handleMultipleFilesSelect = async (input) => {
     const selectedFiles = Array.isArray(input)
       ? input
@@ -606,6 +780,11 @@ useEffect(() => {
 
       loadSession(openedDocumentId);
       restoreDocumentView(openedDocumentId);
+      // Save this PDF to Recent History.
+await saveDocumentToRecentHistory(
+  openedDocumentId,
+  selectedFile
+);
     }
 
     if (!Array.isArray(input) && input.target) {
@@ -1231,6 +1410,11 @@ useEffect(() => {
 
       loadSession(openedDocumentId);
       restoreDocumentView(openedDocumentId);
+      // Save the merged PDF to Recent History.
+await saveDocumentToRecentHistory(
+  openedDocumentId,
+  mergedFile
+);
     } catch (error) {
       console.error("Failed to merge edited PDFs:", error);
       setMergeError(error.message || "Unable to merge the edited PDFs.");
@@ -1526,7 +1710,9 @@ useEffect(() => {
           currentPage={currentPage}
           onPageSelect={setCurrentPage}
           pageOrder={pageOrder}
-          
+          recentHistory={recentHistory}
+          onRestoreRecent={handleRestoreRecent}
+          onDeleteRecent={handleDeleteRecent}
         />
 
         {/* MAIN EDITOR */}
