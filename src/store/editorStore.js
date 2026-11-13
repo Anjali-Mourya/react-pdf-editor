@@ -46,6 +46,11 @@ function useEditorStore() {
     removedPdfTexts,
     setRemovedPdfTexts,
   ] = useState([]);
+  // Stores changes made to existing PDF text.
+const [
+  editedTexts,
+  setEditedTexts,
+] = useState([]);
 
   // --------------------------------------------------
   // UNDO / REDO HISTORY
@@ -70,6 +75,40 @@ const sessionsRef = useRef(new Map());
       }
     };
   }, []);
+ 
+  // --------------------------------------------------
+  // COMPLETE UNDO / REDO HISTORY
+  // --------------------------------------------------
+
+  const createHistorySnapshot = useCallback(() => ({
+    elements: [...elementsRef.current],
+    editedTexts: [...editedTexts],
+    removedPdfTexts: [...removedPdfTexts],
+    editedOcrWords: [...editedOcrWords],
+    removedOcrWords: [...removedOcrWords],
+  }), [
+    editedTexts,
+    removedPdfTexts,
+    editedOcrWords,
+    removedOcrWords,
+  ]);
+
+  const pushHistorySnapshot = useCallback(() => {
+    pastRef.current = [
+      ...pastRef.current.slice(-99),
+      createHistorySnapshot(),
+    ];
+
+    futureRef.current = [];
+    lastUpdatedElementIdRef.current = null;
+
+    refreshHistory();
+  }, [createHistorySnapshot, refreshHistory]);
+
+  // --------------------------------------------------
+  // UPDATE ELEMENTS WITH HISTORY
+  // --------------------------------------------------
+
   const commitElements = useCallback(
     (updater, groupByElement = false, elementId = null) => {
       const previous = elementsRef.current;
@@ -86,10 +125,7 @@ const sessionsRef = useRef(new Map());
         lastUpdatedElementIdRef.current !== elementId;
 
       if (shouldSaveHistory) {
-        pastRef.current = [
-          ...pastRef.current.slice(-99),
-          previous,
-        ];
+        pushHistorySnapshot();
       }
 
       lastUpdatedElementIdRef.current = groupByElement
@@ -108,19 +144,15 @@ const sessionsRef = useRef(new Map());
         }, 500);
       }
 
-      futureRef.current = [];
       elementsRef.current = next;
       setElements(next);
       refreshHistory();
     },
-    [refreshHistory]
+    [pushHistorySnapshot, refreshHistory]
   );
 
-  // Stores changes made to existing PDF text.
-  const [
-    editedTexts,
-    setEditedTexts,
-  ] = useState([]);
+
+
 
   // --------------------------------------------------
   // ADD ELEMENT
@@ -184,9 +216,7 @@ const sessionsRef = useRef(new Map());
   // --------------------------------------------------
 
 
-  // --------------------------------------------------
-  // UNDO
-  // --------------------------------------------------
+
   const undo = useCallback(() => {
     if (pastRef.current.length === 0) return;
 
@@ -199,26 +229,33 @@ const sessionsRef = useRef(new Map());
 
     futureRef.current = [
       ...futureRef.current,
-      elementsRef.current,
+      createHistorySnapshot(),
     ];
 
-    elementsRef.current = previous;
-    setElements(previous);
+    elementsRef.current = [...previous.elements];
+
+    setElements([...previous.elements]);
+    setEditedTexts([...previous.editedTexts]);
+    setRemovedPdfTexts([...previous.removedPdfTexts]);
+    setEditedOcrWords([...previous.editedOcrWords]);
+    setRemovedOcrWords([...previous.removedOcrWords]);
 
     lastUpdatedElementIdRef.current = null;
 
     setSelectedElementId((selectedId) =>
-      previous.some((element) => element.id === selectedId)
+      previous.elements.some((element) => element.id === selectedId)
         ? selectedId
         : null
     );
 
     refreshHistory();
-  }, [refreshHistory]);
+  }, [createHistorySnapshot, refreshHistory]);
+
 
   // --------------------------------------------------
   // REDO
   // --------------------------------------------------
+
   const redo = useCallback(() => {
     if (futureRef.current.length === 0) return;
 
@@ -231,22 +268,27 @@ const sessionsRef = useRef(new Map());
 
     pastRef.current = [
       ...pastRef.current,
-      elementsRef.current,
+      createHistorySnapshot(),
     ];
 
-    elementsRef.current = next;
-    setElements(next);
+    elementsRef.current = [...next.elements];
+
+    setElements([...next.elements]);
+    setEditedTexts([...next.editedTexts]);
+    setRemovedPdfTexts([...next.removedPdfTexts]);
+    setEditedOcrWords([...next.editedOcrWords]);
+    setRemovedOcrWords([...next.removedOcrWords]);
 
     lastUpdatedElementIdRef.current = null;
 
     setSelectedElementId((selectedId) =>
-      next.some((element) => element.id === selectedId)
+      next.elements.some((element) => element.id === selectedId)
         ? selectedId
         : null
     );
 
     refreshHistory();
-  }, [refreshHistory]);
+  }, [createHistorySnapshot, refreshHistory]);
 
   // --------------------------------------------------
   // UNDO / REDO AVAILABILITY
@@ -354,69 +396,68 @@ const sessionsRef = useRef(new Map());
     [],
   );
 
+
   // --------------------------------------------------
   // EDIT PDF TEXT
   // --------------------------------------------------
 
   const editPdfText = useCallback(
     (textId, newText) => {
+      const existing = editedTexts.find(
+        (item) => item.id === textId
+      );
+
+      const selected =
+        selectedPdfText?.id === textId
+          ? selectedPdfText
+          : null;
+
+      if (!existing && !selected) return;
+
+      const currentText = existing?.text ?? selected?.text;
+
+      if (currentText === newText) return;
+
+      // Save the complete previous state.
+      pushHistorySnapshot();
+
       setEditedTexts((previous) => {
-        const existing =
-          previous.find(
-            (item) =>
-              item.id === textId,
-          );
+        const alreadyEdited = previous.find(
+          (item) => item.id === textId
+        );
 
-        // If this PDF text was already edited,
-        // update the existing entry.
-        if (existing) {
-          return previous.map(
-            (item) =>
-              item.id === textId
-                ? {
-                  ...item,
-                  text: newText,
-                }
-                : item,
+        if (alreadyEdited) {
+          return previous.map((item) =>
+            item.id === textId
+              ? { ...item, text: newText }
+              : item
           );
         }
 
-        // If no PDF text is currently selected,
-        // there is nothing to edit.
-        if (!selectedPdfText) {
-          return previous;
-        }
-
-        // First edit of this PDF text.
         return [
           ...previous,
           {
-            ...selectedPdfText,
+            ...selected,
             text: newText,
           },
         ];
       });
 
-      // Also update currently selected
-      // PDF text so the UI changes immediately.
-      setSelectedPdfText(
-        (previous) => {
-          if (
-            !previous ||
-            previous.id !== textId
-          ) {
-            return previous;
-          }
+      setSelectedPdfText((previous) => {
+        if (!previous || previous.id !== textId) {
+          return previous;
+        }
 
-          return {
-            ...previous,
-            text: newText,
-          };
-        },
-      );
+        return {
+          ...previous,
+          text: newText,
+        };
+      });
     },
-    [selectedPdfText],
+    [selectedPdfText, editedTexts, pushHistorySnapshot]
   );
+
+
 
   // --------------------------------------------------
   // REMOVE PDF TEXT
@@ -424,51 +465,37 @@ const sessionsRef = useRef(new Map());
 
   const removePdfText = useCallback(
     (textId) => {
-      if (!selectedPdfText) {
-        return;
-      }
-
       if (
+        !selectedPdfText ||
         selectedPdfText.id !== textId
       ) {
         return;
       }
 
-      // Store the complete PDF text object.
-      setRemovedPdfTexts(
-        (previous) => {
-          const alreadyRemoved =
-            previous.some(
-              (item) =>
-                item.id === textId,
-            );
+      // Save the complete previous state.
+      pushHistorySnapshot();
 
-          if (alreadyRemoved) {
-            return previous;
-          }
+      setRemovedPdfTexts((previous) => {
+        const alreadyRemoved = previous.some(
+          (item) => item.id === textId
+        );
 
-          return [
-            ...previous,
-            {
-              ...selectedPdfText,
-            },
-          ];
-        },
-      );
+        if (alreadyRemoved) return previous;
 
-      // If it was edited before,
-      // remove its edited version.
-      setEditedTexts(
-        (previous) =>
-          previous.filter(
-            (item) =>
-              item.id !== textId,
-          ),
+        return [
+          ...previous,
+          { ...selectedPdfText },
+        ];
+      });
+
+      // Remove its edited version if one exists.
+      setEditedTexts((previous) =>
+        previous.filter((item) => item.id !== textId)
       );
 
       setSelectedPdfText(null);
     },
-    [selectedPdfText],
+    [selectedPdfText, pushHistorySnapshot]
   );
 
   // --------------------------------------------------
@@ -507,10 +534,6 @@ const sessionsRef = useRef(new Map());
     []
   );
 
-  // --------------------------------------------------
-  // SELECT OCR WORD
-  // --------------------------------------------------
-
 
   // --------------------------------------------------
   // SELECT OCR WORD
@@ -529,9 +552,11 @@ const sessionsRef = useRef(new Map());
     setSelectedElementId(null);
   }, [removedOcrWords]);
 
+
   // --------------------------------------------------
   // EDIT OCR WORD
   // --------------------------------------------------
+
   const editOcrWord = useCallback((wordId, newText) => {
     const original = ocrWords.find(
       (word) => word.id === wordId
@@ -539,16 +564,29 @@ const sessionsRef = useRef(new Map());
 
     if (!original) return;
 
+    const existing = editedOcrWords.find(
+      (word) => word.id === wordId
+    );
+
+    const isRemoved = removedOcrWords.some(
+      (word) => word.id === wordId
+    );
+
+    if (existing?.text === newText && !isRemoved) return;
+
+    // Save the complete previous state.
+    pushHistorySnapshot();
+
     setRemovedOcrWords((previous) =>
       previous.filter((word) => word.id !== wordId)
     );
 
     setEditedOcrWords((previous) => {
-      const existing = previous.find(
+      const alreadyEdited = previous.find(
         (item) => item.id === wordId
       );
 
-      if (existing) {
+      if (alreadyEdited) {
         return previous.map((item) =>
           item.id === wordId
             ? { ...item, text: newText }
@@ -567,11 +605,18 @@ const sessionsRef = useRef(new Map());
         ? { ...previous, text: newText }
         : previous
     );
-  }, [ocrWords]);
+  }, [
+    ocrWords,
+    editedOcrWords,
+    removedOcrWords,
+    pushHistorySnapshot,
+  ]);
+
 
   // --------------------------------------------------
   // REMOVE OCR WORD
   // --------------------------------------------------
+
   const removeOcrWord = useCallback((wordId) => {
     const original = ocrWords.find(
       (word) => word.id === wordId
@@ -579,11 +624,19 @@ const sessionsRef = useRef(new Map());
 
     if (!original) return;
 
-    setRemovedOcrWords((previous) =>
-      previous.some((word) => word.id === wordId)
-        ? previous
-        : [...previous, original]
+    const alreadyRemoved = removedOcrWords.some(
+      (word) => word.id === wordId
     );
+
+    if (alreadyRemoved) return;
+
+    // Save the complete previous state.
+    pushHistorySnapshot();
+
+    setRemovedOcrWords((previous) => [
+      ...previous,
+      original,
+    ]);
 
     setEditedOcrWords((previous) =>
       previous.filter((word) => word.id !== wordId)
@@ -592,7 +645,12 @@ const sessionsRef = useRef(new Map());
     setSelectedOcrWord((previous) =>
       previous?.id === wordId ? null : previous
     );
-  }, [ocrWords]);
+  }, [
+    ocrWords,
+    removedOcrWords,
+    pushHistorySnapshot,
+  ]);
+
 
   // --------------------------------------------------
   // CLEAR SELECTION

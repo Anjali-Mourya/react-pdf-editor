@@ -1610,7 +1610,7 @@ await saveDocumentToRecentHistory(
                     link.download = `${file?.name?.replace(/\.pdf$/i, "") || "document"}-edited.pdf`;
                     link.click();
                   }}
-                  className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                  className="rounded-lg cursor-pointer bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
                 >
                   Download
                 </button>
@@ -1618,7 +1618,7 @@ await saveDocumentToRecentHistory(
                 <button
                   type="button"
                   onClick={() => setShowPdfPreview(false)}
-                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  className="rounded-lg cursor-pointer border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100"
                 >
                   Close
                 </button>
