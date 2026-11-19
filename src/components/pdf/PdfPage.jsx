@@ -126,6 +126,7 @@ function PdfPage({
       ref={canvasRef}
       className="block max-w-full shadow-lg"
     />
+    
   );
 }
 
