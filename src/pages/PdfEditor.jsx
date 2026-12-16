@@ -1858,6 +1858,7 @@ await saveDocumentToRecentHistory(
             onPdfCopyRegionChange={handlePdfCopyRegionChange}
             regionExtractRef={regionExtractRef}
             regionBackgroundCaptureRef={regionBackgroundCaptureRef}
+              onOpenPdf={openPdf}
           />
           {/* BOTTOM TOOLBAR */}
           <BottomToolbar
