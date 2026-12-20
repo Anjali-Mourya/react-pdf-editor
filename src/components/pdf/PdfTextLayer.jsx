@@ -343,10 +343,11 @@ function PdfTextLayer({
                */}
               <button
                 type="button"
+                data-pdf-text-item="true"
                 className={`pointer-events-auto absolute inset-0 overflow-visible border p-0 text-left ${
                   isSelected
                     ? "border-blue-500 bg-blue-100/30"
-                    : "border-transparent hover:border-blue-400 hover:bg-blue-100/30"
+                    : "border-transparent"
                 }`}
                 style={{
                   fontSize,

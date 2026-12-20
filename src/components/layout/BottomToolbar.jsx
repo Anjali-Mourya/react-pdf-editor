@@ -6,7 +6,7 @@ function BottomToolbar({
   onZoomIn,
 }) {
   return (
-    <footer className="flex h-12 shrink-0 items-center justify-between border-t border-gray-200 bg-white px-4">
+    <footer className="editor-footer flex shrink-0 items-center justify-between border-t border-gray-200 px-4">
       <div className="text-xs text-gray-500">
         Page {currentPage} of {totalPages || 0}
       </div>

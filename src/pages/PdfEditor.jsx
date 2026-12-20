@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PanelLeft, SlidersHorizontal, Wrench } from "lucide-react";
 import Header from "../components/layout/Header";
 import LeftSidebar from "../components/layout/LeftSidebar";
 import RightToolbar from "../components/layout/RightToolbar";
@@ -36,10 +37,11 @@ function PdfEditor() {
 
   const { elements, selectedElementId, activeTool, selectedPdfText, removedPdfTexts, editedTexts, setActiveTool, setSelectedElementId,
     addElement, updateElement, deleteElement, copyElement, pasteElement, cutElement, duplicateElement, hasCopiedElement, undo, redo,
-    selectPdfText, editPdfText, removePdfText, clearSelection, ocrWords, selectedOcrWord, editedOcrWords, removedOcrWords, setRecognizedOcrWords,selectOcrWord, editOcrWord, removeOcrWord, resetEditor, saveSession, loadSession, getSession,restoreSession } = useEditorStore();
+    selectPdfText, editPdfText, removePdfText, clearSelection, resetEditor, saveSession, loadSession, getSession,restoreSession } = useEditorStore();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [scale, setScale] = useState(1.2);
+  const [mobilePanel, setMobilePanel] = useState(null);
   const [pdfCopyRegion, setPdfCopyRegion] = useState(null);
   const regionCaptureRef = useRef(null);
   const [copiedPdfRegion, setCopiedPdfRegion] = useState(null);
@@ -52,8 +54,6 @@ function PdfEditor() {
   const viewSettingsRef = useRef(new Map());
   const imageInputRef = useRef(null);
   const signatureInputRef = useRef(null);
-  const ocrActionRef = useRef(null);
-  const [ocrLoading, setOcrLoading] = useState(false);
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -74,18 +74,8 @@ function PdfEditor() {
 
 
 
-  const handleSelectOcrWord = (word) => {
-    if (word) {
-      setSelectedElementId(null);
-      selectPdfText(null);
-    }
-
-    selectOcrWord(word);
-  };
-
   const handleSelectElement = (elementId) => {
     selectPdfText(null);
-    selectOcrWord(null);
     setSelectedElementId(elementId);
   };
   useEffect(() => {
@@ -99,7 +89,6 @@ function PdfEditor() {
   const handleSelectPdfText = (text) => {
     if (text) {
       setSelectedElementId(null);
-      selectOcrWord(null);
     }
 
     selectPdfText(text);
@@ -263,7 +252,6 @@ const handleCopyPdfRegionWithoutBackground = async () => {
     addElement(pastedImage);
 
     selectPdfText(null);
-    selectOcrWord(null);
     setSelectedElementId(pastedImage.id);
     setActiveTool("select");
   };
@@ -294,7 +282,6 @@ const handlePastePdfRegionWithoutBackground = () => {
   addElement(pastedImage);
 
   selectPdfText(null);
-  selectOcrWord(null);
   setSelectedElementId(pastedImage.id);
   setActiveTool("select");
 };
@@ -302,7 +289,6 @@ const handlePastePdfRegionWithoutBackground = () => {
   const handleClearSelection = () => {
     setSelectedElementId(null);
     selectPdfText(null);
-    selectOcrWord(null);
 
     if (typeof clearSelection === "function") {
       clearSelection();
@@ -391,10 +377,6 @@ useEffect(() => {
   selectedPdfText,
   removedPdfTexts,
   editedTexts,
-  ocrWords,
-  selectedOcrWord,
-  editedOcrWords,
-  removedOcrWords,
   currentPage,
   scale,
   pageOrder,
@@ -429,9 +411,6 @@ useEffect(() => {
         elements: session.elements ?? [],
         removedPdfTexts: session.removedPdfTexts ?? [],
         editedTexts: session.editedTexts ?? [],
-
-        editedOcrWords: session.editedOcrWords ?? [],
-        removedOcrWords: session.removedOcrWords ?? [],
         pageOrder:
           pageOrdersByDocumentRef.current.get(activeDocumentId) ??
           pageOrder,
@@ -472,8 +451,6 @@ useEffect(() => {
         elements: session.elements ?? [],
         removedPdfTexts: session.removedPdfTexts ?? [],
         editedTexts: session.editedTexts ?? [],
-        editedOcrWords: session.editedOcrWords ?? [],
-        removedOcrWords: session.removedOcrWords ?? [],
         pageOrder:
           pageOrdersByDocumentRef.current.get(activeDocumentId) ??
           pageOrder,
@@ -527,8 +504,6 @@ useEffect(() => {
         elements: session.elements ?? [],
         removedPdfTexts: session.removedPdfTexts ?? [],
         editedTexts: session.editedTexts ?? [],
-        editedOcrWords: session.editedOcrWords ?? [],
-        removedOcrWords: session.removedOcrWords ?? [],
         pageOrder:
           pageOrdersByDocumentRef.current.get(activeDocumentId) ??
           pageOrder,
@@ -848,7 +823,6 @@ await saveDocumentToRecentHistory(
 
     addElement(signature);
     selectPdfText(null);
-    selectOcrWord(null);
     setSelectedElementId(signature.id);
     setPendingSignatureSrc(null);
     setActiveTool("select");
@@ -877,7 +851,6 @@ await saveDocumentToRecentHistory(
 
     addElement(tick);
     selectPdfText(null);
-    selectOcrWord(null);
     setSelectedElementId(tick.id);
     setActiveTool("select");
   };
@@ -1181,7 +1154,6 @@ await saveDocumentToRecentHistory(
 
               addElement(newImage);
               selectPdfText(null);
-              selectOcrWord(null);
               setSelectedElementId(newImage.id);
               setActiveTool("select");
             } catch (error) {
@@ -1220,7 +1192,6 @@ await saveDocumentToRecentHistory(
 
         addElement(newText);
         selectPdfText(null);
-        selectOcrWord(null);
         setSelectedElementId(newText.id);
         setActiveTool("select");
       }
@@ -1237,7 +1208,6 @@ await saveDocumentToRecentHistory(
     currentPage,
     addElement,
     selectPdfText,
-    selectOcrWord,
     setSelectedElementId,
     setActiveTool,
   ]);
@@ -1323,23 +1293,6 @@ await saveDocumentToRecentHistory(
 
 
 
-  const handleRecognizeText = async () => {
-    if (!ocrActionRef.current) {
-      alert("Please wait for the PDF page to load.");
-      return;
-    }
-
-    setOcrLoading(true);
-
-    try {
-      await ocrActionRef.current();
-    } catch (error) {
-      console.error("OCR failed:", error);
-    } finally {
-      setOcrLoading(false);
-    }
-  };
-
   const handleMergePdfs = async () => {
     if (mergeFiles.length < 2 || merging) return;
 
@@ -1371,8 +1324,6 @@ await saveDocumentToRecentHistory(
           elements: session?.elements ?? [],
           removedPdfTexts: session?.removedPdfTexts ?? [],
           editedTexts: session?.editedTexts ?? [],
-          editedOcrWords: session?.editedOcrWords ?? [],
-          removedOcrWords: session?.removedOcrWords ?? [],
           pageOrder:
             pageOrdersByDocumentRef.current.get(document.id) ??
             Array.from(
@@ -1427,7 +1378,7 @@ await saveDocumentToRecentHistory(
   // --------------------------------------------------
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-gray-100">
+    <div className="pdf-app flex h-dvh min-h-0 flex-col overflow-hidden bg-gray-100">
 
       <input
         ref={multiplePdfInputRef}
@@ -1691,28 +1642,76 @@ await saveDocumentToRecentHistory(
         onFilesSelect={handleMultipleFilesSelect}
         pdf={pdf}
         onDownload={handleDownloadPdf}
-        onRecognizeText={handleRecognizeText}
-        ocrLoading={ocrLoading}
         onPreview={handlePreviewPdf}
         onSaveAs={handleSaveAs}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <nav
+        aria-label="Editor panels"
+        className="app-mobile-nav flex shrink-0 items-center gap-1 border-b border-gray-200 bg-white px-2 py-2 xl:hidden"
+      >
+        {[
+          { id: "pages", label: "Pages", Icon: PanelLeft },
+          { id: "tools", label: "Tools", Icon: Wrench },
+          { id: "properties", label: "Properties", Icon: SlidersHorizontal },
+        ].map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-expanded={mobilePanel === id}
+            aria-controls="mobile-editor-panel"
+            onClick={() =>
+              setMobilePanel((activePanel) =>
+                activePanel === id ? null : id
+              )
+            }
+            className={`flex min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-2 py-2 text-xs font-medium ${
+              mobilePanel === id
+                ? "bg-blue-50 text-blue-700"
+                : "text-gray-600 hover:bg-gray-100"
+            }`}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="relative flex min-h-0 flex-1">
+        {mobilePanel && (
+          <button
+            type="button"
+            aria-label="Close editor panel"
+            onClick={() => setMobilePanel(null)}
+            className="absolute inset-0 z-30 bg-black/30 xl:hidden"
+          />
+        )}
 
         {/* LEFT SIDEBAR */}
 
         <LeftSidebar
           documents={documents}
           activeDocumentId={activeDocumentId}
-          onDocumentSelect={handleDocumentSelect}
+          onDocumentSelect={(documentId) => {
+            handleDocumentSelect(documentId);
+            setMobilePanel(null);
+          }}
           onRemoveDocument={handleRemoveDocument}
           pdf={pdf}
           currentPage={currentPage}
-          onPageSelect={setCurrentPage}
+          onPageSelect={(pageNumber) => {
+            setCurrentPage(pageNumber);
+            setMobilePanel(null);
+          }}
           pageOrder={pageOrder}
           recentHistory={recentHistory}
           onRestoreRecent={handleRestoreRecent}
           onDeleteRecent={handleDeleteRecent}
+          className={`${
+            mobilePanel === "pages"
+              ? "absolute inset-y-0 left-0 z-40 flex! h-full! w-80! max-w-[90vw] shadow-xl xl:static xl:z-auto xl:h-auto! xl:w-60! xl:shadow-none"
+              : "hidden xl:flex"
+          }`}
         />
 
         {/* MAIN EDITOR */}
@@ -1740,13 +1739,13 @@ await saveDocumentToRecentHistory(
 
 
           {/* MERGE MULTIPLE PDF FILES */}
-          <div className="border-b border-gray-200 bg-white p-4">
+          <div className="merge-strip border-b border-gray-200 bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-gray-800">
                   Merge PDFs
                 </h3>
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="merge-description mt-1 text-xs text-gray-500">
                   Combine multiple PDF files, then edit them as one document.
                 </p>
               </div>
@@ -1757,7 +1756,7 @@ await saveDocumentToRecentHistory(
                   type="button"
                   onClick={handleMergePdfs}
                   disabled={merging || mergeFiles.length < 2}
-                  className="rounded-md cursor-pointer bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="merge-primary rounded-md cursor-pointer bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {merging
                     ? "Merging..."
@@ -1782,7 +1781,7 @@ await saveDocumentToRecentHistory(
             )}
           </div>
          
-<div className="flex flex-wrap items-center gap-2">
+<div className="region-actions flex flex-wrap items-center gap-2">
   <button
     type="button"
     onClick={handleCopyPdfRegion}
@@ -1842,23 +1841,12 @@ await saveDocumentToRecentHistory(
             onAddElement={addElement}
             onUpdateElement={handleUpdateElement}
             onEditPdfText={handleEditPdfText}
-            ocrActionRef={ocrActionRef}
-            ocrLoading={ocrLoading}
-            setOcrLoading={setOcrLoading}
-            ocrWords={ocrWords}
-            selectedOcrWord={selectedOcrWord}
-            editedOcrWords={editedOcrWords}
-            removedOcrWords={removedOcrWords}
-            onRecognizedOcrWords={setRecognizedOcrWords}
-            onSelectOcrWord={handleSelectOcrWord}
-            onEditOcrWord={editOcrWord}
-            onRemoveOcrWord={removeOcrWord}
             eraserColor={eraserColor}
             regionCaptureRef={regionCaptureRef}
             onPdfCopyRegionChange={handlePdfCopyRegionChange}
             regionExtractRef={regionExtractRef}
             regionBackgroundCaptureRef={regionBackgroundCaptureRef}
-              onOpenPdf={openPdf}
+              onOpenPdf={handleFileSelect}
           />
           {/* BOTTOM TOOLBAR */}
           <BottomToolbar
@@ -1882,13 +1870,25 @@ await saveDocumentToRecentHistory(
           activeTool={
             activeTool
           }
-          onToolChange={
-            setActiveTool
-          }
-          onImageClick={handleImageToolClick}
-          onSignatureClick={handleSignatureClick}
+          onToolChange={(tool) => {
+            setActiveTool(tool);
+            setMobilePanel(null);
+          }}
+          onImageClick={() => {
+            setMobilePanel(null);
+            handleImageToolClick();
+          }}
+          onSignatureClick={() => {
+            setMobilePanel(null);
+            handleSignatureClick();
+          }}
           eraserColor={eraserColor}
           onEraserColorChange={setEraserColor}
+          className={`${
+            mobilePanel === "tools"
+              ? "absolute inset-y-0 right-0 z-40 flex! h-full! w-80! max-w-[90vw] shadow-xl xl:static xl:z-auto xl:h-auto! xl:w-52! xl:shadow-none"
+              : "hidden xl:flex"
+          }`}
         />
         {/* PROPERTIES PANEL */}
         <PropertiesPanel
@@ -1898,6 +1898,11 @@ await saveDocumentToRecentHistory(
           onUpdateElement={
             handleUpdateElement
           }
+          className={`${
+            mobilePanel === "properties"
+              ? "absolute inset-y-0 right-0 z-40 flex! h-full! w-80! max-w-[90vw] shadow-xl xl:static xl:z-auto xl:h-auto! xl:w-64! xl:shadow-none"
+              : "hidden xl:flex"
+          }`}
         />
       </div>
     </div>

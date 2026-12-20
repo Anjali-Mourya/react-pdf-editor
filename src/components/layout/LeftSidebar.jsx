@@ -14,25 +14,27 @@ function LeftSidebar({
   currentPage,
   onPageSelect,
   pageOrder = [],
+  className = "",
 }) {
   const [activeSidebarTab, setActiveSidebarTab] = useState("open");
   return (
-    <aside className="flex w-60 shrink-0 flex-col overflow-hidden border-r border-gray-200 bg-gray-50">
+    <aside className={`app-panel flex w-60 shrink-0 flex-col overflow-hidden border-r border-gray-200 bg-gray-50 ${className}`}>
      
 {/* DOCUMENTS AND RECENT HISTORY */}
-<div className="shrink-0 border-b border-gray-200 bg-white">
-  <div className="px-4 pt-4">
+  <div className="shrink-0 border-b border-gray-200 bg-white">
+  <div className="app-panel-heading px-4 pt-4">
     <h2 className="text-sm font-semibold text-gray-900">
       PDF Workspace
     </h2>
   </div>
 
   {/* Tabs */}
-  <div className="mt-3 flex border-b border-gray-200">
+  <div className="app-sidebar-tabs mt-3 flex border-b border-gray-200">
     <button
       type="button"
       onClick={() => setActiveSidebarTab("open")}
-      className={`flex-1 cursor-pointer border-b-2 px-3 py-3 text-xs font-medium ${
+      aria-current={activeSidebarTab === "open" ? "page" : undefined}
+      className={`flex-1 cursor-pointer border-b-2 px-4 py-4 text-xs font-medium ${
         activeSidebarTab === "open"
           ? "border-blue-600 text-blue-600"
           : "border-transparent text-gray-500"
@@ -44,7 +46,8 @@ function LeftSidebar({
     <button
       type="button"
       onClick={() => setActiveSidebarTab("recent")}
-      className={`flex-1 cursor-pointer border-b-2 px-3 py-3 text-xs font-medium ${
+      aria-current={activeSidebarTab === "recent" ? "page" : undefined}
+      className={`flex-1 cursor-pointer border-b-2 px-4 py-4 text-xs font-medium ${
         activeSidebarTab === "recent"
           ? "border-blue-600 text-blue-600"
           : "border-transparent text-gray-500"
@@ -68,11 +71,12 @@ function LeftSidebar({
           return (
             <div
               key={document.id}
-              className={`mb-1 flex items-center gap-1 rounded-lg ${
+              className={`app-doc-item mb-1 flex items-center gap-1 rounded-lg border ${
                 isActive
-                  ? "border border-blue-200 bg-blue-50"
-                  : "border border-transparent"
+                  ? ""
+                  : "border-transparent"
               }`}
+              data-active={isActive}
             >
               <button
                 type="button"
@@ -183,7 +187,7 @@ function LeftSidebar({
 
       {/* EXISTING PAGES SECTION */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-3">
+        <div className="app-panel-heading sticky top-0 z-10 border-b border-gray-200 bg-white px-4 py-3">
           <h2 className="text-sm font-semibold text-gray-900">
             Pages
           </h2>

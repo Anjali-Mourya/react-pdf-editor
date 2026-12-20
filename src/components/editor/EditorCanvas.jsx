@@ -1194,8 +1194,12 @@ function EditorCanvas({
 
       return;
     }
-    // Ignore clicks from child elements.
-    if (event.target !== event.currentTarget) {
+    // Keep selections only when the click lands on an editable object.
+    if (
+      event.target.closest(
+        '[data-editor-element="true"], [data-pdf-text-item="true"]'
+      )
+    ) {
       return;
     }
 
@@ -1216,9 +1220,6 @@ function EditorCanvas({
   const renderElement = (
     element,
   ) => {
-    const isSelected =
-      selectedElementId ===
-      element.id;
     const isEditing =
       editingTextId ===
       element.id;
@@ -1924,24 +1925,9 @@ function EditorCanvas({
     >
       {children}
 
-      {elements.map((element) => {
+      {elements.map((element, index) => {
         const isSelected =
           selectedElementId === element.id;
-
-        const isForegroundElement = [
-          "erase",
-          "highlight",
-          "text",
-          "signature",
-          "tick",
-          "shape",
-          "drawing",
-          "underline",
-          "strikethrough",
-          "stamp",
-          "link",
-          "redact",
-        ].includes(element.type);
 
         const isEditing =
           editingTextId === element.id;
@@ -1950,13 +1936,9 @@ function EditorCanvas({
           <div
             key={element.id}
             data-editor-element="true"
-            className={`absolute ${isForegroundElement
-                ? "z-40"
-                : isSelected
-                  ? "z-30"
-                  : "z-20"
-              }`}
+            className="absolute"
             style={{
+              zIndex: isSelected ? elements.length + 20 : index + 10,
               left:
                 element.x *
                 scale,

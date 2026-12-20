@@ -166,14 +166,14 @@ function ImageProperties({ element, onUpdate }) {
   );
 }
 
-function PropertiesPanel({ selectedElement, onUpdateElement }) {
+function PropertiesPanel({ selectedElement, onUpdateElement, className = "" }) {
   const handleUpdate = (updates) => {
     onUpdateElement(selectedElement.id, updates);
   };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-l border-gray-200 bg-white">
-      <div className="shrink-0 border-b border-gray-200 px-4 py-4">
+    <aside className={`app-panel flex w-64 shrink-0 flex-col overflow-y-auto border-l border-gray-200 bg-white ${className}`}>
+      <div className="app-panel-heading shrink-0 border-b border-gray-200 px-4 py-4">
         <h2 className="text-sm font-semibold text-gray-900">
           Properties
         </h2>

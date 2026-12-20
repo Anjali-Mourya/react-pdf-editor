@@ -1,15 +1,27 @@
 import { useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Crop,
+  Eraser,
+  Highlighter,
+  Image as ImageIcon,
+  MousePointer2,
+  PenLine,
+  Shapes,
+} from "lucide-react";
 import TextTool from "../tools/TextTool";
 
 const tools = [
-  { id: "select", label: "Select", icon: "↖" },
-  { id: "pdf-region-copy", label: "Copy PDF Region", icon: "▣" },
-  { id: "text", label: "Text", icon: "T" },
-  { id: "highlight", label: "Highlight", icon: "H" },
-  { id: "erase", label: "Eraser", icon: "▱" },
-  { id: "image", label: "Image", icon: "▧" },
-  { id: "tick", label: "Tick mark", icon: "✓" },
-  { id: "signature", label: "Signature", icon: "✍" },
+  { id: "select", label: "Select", Icon: MousePointer2 },
+  { id: "pdf-region-copy", label: "Copy PDF Region", Icon: Crop },
+  { id: "text", label: "Text", Icon: null },
+  { id: "highlight", label: "Highlight", Icon: Highlighter },
+  { id: "erase", label: "Eraser", Icon: Eraser },
+  { id: "image", label: "Image", Icon: ImageIcon },
+  { id: "tick", label: "Tick mark", Icon: Check },
+  { id: "signature", label: "Signature", Icon: PenLine },
 ];
 
 const shapeGroups = [
@@ -45,20 +57,21 @@ function RightToolbar({
   onSignatureClick,
   eraserColor = "#FFFFFF",
   onEraserColorChange,
+  className = "",
 }) {
   const [shapesOpen, setShapesOpen] = useState(false);
 
   const isShapeTool = activeTool?.startsWith("shape-");
 
   return (
-    <aside className="w-52 shrink-0 overflow-y-auto border-l border-gray-200 bg-white">
-      <div className="border-b border-gray-200 px-4 py-4">
-        <h2 className="text-sm font-semibold text-gray-900">
-          Tools
-        </h2>
+    <aside className={`app-panel w-52 shrink-0 overflow-y-auto border-l border-gray-200 bg-white ${className}`}>
+      <div className="app-panel-heading border-b border-gray-200 px-4 py-4">
       </div>
 
-      <div className="p-3">
+      <div className="app-tools-list p-3">
+         <h2 className="text-sm mb-2 font-semibold text-gray-900">
+          Tools
+        </h2>
         {tools.map((tool) => {
           if (tool.id === "text") {
             return (
@@ -74,6 +87,7 @@ function RightToolbar({
             <div key={tool.id}>
               <button
                 type="button"
+                aria-pressed={activeTool === tool.id || (tool.id === "signature" && activeTool === "signature-place")}
                 onClick={() => {
                   if (tool.id === "image" && onImageClick) {
                     onImageClick();
@@ -98,8 +112,8 @@ function RightToolbar({
                     : "text-gray-700 hover:bg-gray-100"
                   }`}
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 font-medium">
-                  {tool.icon}
+                <span className="app-tool-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-gray-100 font-medium">
+                  {tool.Icon && <tool.Icon className="h-4 w-4" aria-hidden="true" />}
                 </span>
                 {tool.label}
               </button>
@@ -146,19 +160,19 @@ function RightToolbar({
             type="button"
             onClick={() => setShapesOpen((open) => !open)}
             aria-expanded={shapesOpen}
-            className={`flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition ${isShapeTool
+            className={`app-shapes-toggle flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm transition ${isShapeTool
                 ? "bg-blue-50 text-blue-700"
                 : "text-gray-700 hover:bg-gray-100"
               }`}
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-lg">
-              ◇
+            <span className="app-tool-icon flex h-8 w-8 items-center justify-center rounded-md bg-gray-100 text-lg">
+              <Shapes className="h-4 w-4" aria-hidden="true" />
             </span>
 
             <span className="flex-1">Shapes</span>
 
             <span className="text-xs">
-              {shapesOpen ? "▾" : "▸"}
+              {shapesOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             </span>
           </button>
 

@@ -6,10 +6,6 @@ function useEditorStore() {
   // --------------------------------------------------
 
   const [elements, setElements] = useState([]);
-  const [ocrWords, setOcrWords] = useState([]);
-  const [selectedOcrWord, setSelectedOcrWord] = useState(null);
-  const [editedOcrWords, setEditedOcrWords] = useState([]);
-  const [removedOcrWords, setRemovedOcrWords] = useState([]);
   const [copiedElement, setCopiedElement] = useState(null);
 
 
@@ -84,13 +80,9 @@ const sessionsRef = useRef(new Map());
     elements: [...elementsRef.current],
     editedTexts: [...editedTexts],
     removedPdfTexts: [...removedPdfTexts],
-    editedOcrWords: [...editedOcrWords],
-    removedOcrWords: [...removedOcrWords],
   }), [
     editedTexts,
     removedPdfTexts,
-    editedOcrWords,
-    removedOcrWords,
   ]);
 
   const pushHistorySnapshot = useCallback(() => {
@@ -163,7 +155,6 @@ const sessionsRef = useRef(new Map());
 
     setSelectedElementId(element.id);
     setSelectedPdfText(null);
-    setSelectedOcrWord(null);
   }, [commitElements]);
 
   const getSession = (documentId) => {
@@ -237,8 +228,6 @@ const sessionsRef = useRef(new Map());
     setElements([...previous.elements]);
     setEditedTexts([...previous.editedTexts]);
     setRemovedPdfTexts([...previous.removedPdfTexts]);
-    setEditedOcrWords([...previous.editedOcrWords]);
-    setRemovedOcrWords([...previous.removedOcrWords]);
 
     lastUpdatedElementIdRef.current = null;
 
@@ -276,8 +265,6 @@ const sessionsRef = useRef(new Map());
     setElements([...next.elements]);
     setEditedTexts([...next.editedTexts]);
     setRemovedPdfTexts([...next.removedPdfTexts]);
-    setEditedOcrWords([...next.editedOcrWords]);
-    setRemovedOcrWords([...next.removedOcrWords]);
 
     lastUpdatedElementIdRef.current = null;
 
@@ -499,167 +486,12 @@ const sessionsRef = useRef(new Map());
   );
 
   // --------------------------------------------------
-  // SAVE RECOGNIZED OCR WORDS
-  // --------------------------------------------------
-
-  // SAVE RECOGNIZED OCR WORDS
-  const setRecognizedOcrWords = useCallback(
-    (words, pageNumber) => {
-      setOcrWords((previous) => [
-        ...previous.filter(
-          (word) => word.pageNumber !== pageNumber
-        ),
-        ...words,
-      ]);
-
-      // Reset edits and deletions only for this page.
-      setEditedOcrWords((previous) =>
-        previous.filter(
-          (word) => word.pageNumber !== pageNumber
-        )
-      );
-
-      setRemovedOcrWords((previous) =>
-        previous.filter(
-          (word) => word.pageNumber !== pageNumber
-        )
-      );
-
-      setSelectedOcrWord((previous) =>
-        previous?.pageNumber === pageNumber
-          ? null
-          : previous
-      );
-    },
-    []
-  );
-
-
-  // --------------------------------------------------
-  // SELECT OCR WORD
-  // --------------------------------------------------
-  const selectOcrWord = useCallback((word) => {
-    if (word) {
-      const isRemoved = removedOcrWords.some(
-        (item) => item.id === word.id
-      );
-
-      if (isRemoved) return;
-    }
-
-    setSelectedOcrWord(word);
-    setSelectedPdfText(null);
-    setSelectedElementId(null);
-  }, [removedOcrWords]);
-
-
-  // --------------------------------------------------
-  // EDIT OCR WORD
-  // --------------------------------------------------
-
-  const editOcrWord = useCallback((wordId, newText) => {
-    const original = ocrWords.find(
-      (word) => word.id === wordId
-    );
-
-    if (!original) return;
-
-    const existing = editedOcrWords.find(
-      (word) => word.id === wordId
-    );
-
-    const isRemoved = removedOcrWords.some(
-      (word) => word.id === wordId
-    );
-
-    if (existing?.text === newText && !isRemoved) return;
-
-    // Save the complete previous state.
-    pushHistorySnapshot();
-
-    setRemovedOcrWords((previous) =>
-      previous.filter((word) => word.id !== wordId)
-    );
-
-    setEditedOcrWords((previous) => {
-      const alreadyEdited = previous.find(
-        (item) => item.id === wordId
-      );
-
-      if (alreadyEdited) {
-        return previous.map((item) =>
-          item.id === wordId
-            ? { ...item, text: newText }
-            : item
-        );
-      }
-
-      return [
-        ...previous,
-        { ...original, text: newText },
-      ];
-    });
-
-    setSelectedOcrWord((previous) =>
-      previous?.id === wordId
-        ? { ...previous, text: newText }
-        : previous
-    );
-  }, [
-    ocrWords,
-    editedOcrWords,
-    removedOcrWords,
-    pushHistorySnapshot,
-  ]);
-
-
-  // --------------------------------------------------
-  // REMOVE OCR WORD
-  // --------------------------------------------------
-
-  const removeOcrWord = useCallback((wordId) => {
-    const original = ocrWords.find(
-      (word) => word.id === wordId
-    );
-
-    if (!original) return;
-
-    const alreadyRemoved = removedOcrWords.some(
-      (word) => word.id === wordId
-    );
-
-    if (alreadyRemoved) return;
-
-    // Save the complete previous state.
-    pushHistorySnapshot();
-
-    setRemovedOcrWords((previous) => [
-      ...previous,
-      original,
-    ]);
-
-    setEditedOcrWords((previous) =>
-      previous.filter((word) => word.id !== wordId)
-    );
-
-    setSelectedOcrWord((previous) =>
-      previous?.id === wordId ? null : previous
-    );
-  }, [
-    ocrWords,
-    removedOcrWords,
-    pushHistorySnapshot,
-  ]);
-
-
-  // --------------------------------------------------
   // CLEAR SELECTION
   // --------------------------------------------------
 
   const clearSelection = useCallback(() => {
     setSelectedElementId(null);
     setSelectedPdfText(null);
-    setSelectedOcrWord(null);
   }, []);
 
 
@@ -682,11 +514,6 @@ const resetEditor = useCallback(() => {
   setSelectedPdfText(null);
   setRemovedPdfTexts([]);
   setEditedTexts([]);
-
-  setOcrWords([]);
-  setSelectedOcrWord(null);
-  setEditedOcrWords([]);
-  setRemovedOcrWords([]);
 
   setCopiedElement(null);
 
@@ -718,12 +545,6 @@ const resetEditor = useCallback(() => {
       selectedPdfText,
       removedPdfTexts: [...removedPdfTexts],
       editedTexts: [...editedTexts],
-
-      ocrWords: [...ocrWords],
-      selectedOcrWord,
-      editedOcrWords: [...editedOcrWords],
-      removedOcrWords: [...removedOcrWords],
-
       copiedElement,
     });
   }, [
@@ -732,10 +553,6 @@ const resetEditor = useCallback(() => {
     selectedPdfText,
     removedPdfTexts,
     editedTexts,
-    ocrWords,
-    selectedOcrWord,
-    editedOcrWords,
-    removedOcrWords,
     copiedElement,
   ]);
 
@@ -774,11 +591,6 @@ const loadSession = useCallback((documentId) => {
   setSelectedPdfText(session.selectedPdfText ?? null);
   setRemovedPdfTexts([...(session.removedPdfTexts || [])]);
   setEditedTexts([...(session.editedTexts || [])]);
-
-  setOcrWords([...(session.ocrWords || [])]);
-  setSelectedOcrWord(session.selectedOcrWord ?? null);
-  setEditedOcrWords([...(session.editedOcrWords || [])]);
-  setRemovedOcrWords([...(session.removedOcrWords || [])]);
 
   setCopiedElement(session.copiedElement ?? null);
 
@@ -837,14 +649,6 @@ const restoreSession = useCallback(
     removePdfText,
 
     clearSelection,
-    ocrWords,
-    selectedOcrWord,
-    editedOcrWords,
-    removedOcrWords,
-    setRecognizedOcrWords,
-    selectOcrWord,
-    editOcrWord,
-    removeOcrWord,
     hasCopiedElement: Boolean(copiedElement),
     // Copy / paste
     copyElement,

@@ -5,8 +5,7 @@ import EditorCanvas from "../editor/EditorCanvas";
 
 function EditorWorkspace({
   pdf, onOpenPdf, currentPage, scale, elements, selectedElementId, selectedPdfText, removedPdfTexts, editedTexts, activeTool, onSelectElement, onSelectPdfText,
-  onDeleteElement, onRemovePdfText, onAddText, onAddElement, onUpdateElement, pendingSignatureSrc, regionCaptureRef, regionExtractRef, selectedPdfTexts = [], onSelectPdfTexts, onPlaceSignature, onPlaceTick, onEditPdfText, ocrActionRef, ocrWords, selectedOcrWord,
-  editedOcrWords, removedOcrWords, onRecognizedOcrWords, onSelectOcrWord, onEditOcrWord, onRemoveOcrWord, onPdfCopyRegionChange, regionBackgroundCaptureRef,
+  onDeleteElement, onRemovePdfText, onAddText, onAddElement, onUpdateElement, pendingSignatureSrc, regionCaptureRef, regionExtractRef, selectedPdfTexts = [], onSelectPdfTexts, onPlaceSignature, onPlaceTick, onEditPdfText, onPdfCopyRegionChange, regionBackgroundCaptureRef,
   eraserColor = "#FFFFFF",
 }) {
   const [pageSize, setPageSize] = useState(null);
@@ -51,7 +50,6 @@ function EditorWorkspace({
 
     onSelectElement(null);
     onSelectPdfText(null);
-    onSelectOcrWord(null);
   };
 
   // --------------------------------------------------
@@ -68,7 +66,7 @@ function EditorWorkspace({
 
   return (
     <main
-      className="flex min-w-0 min-h-0 flex-1 items-start justify-center overflow-auto bg-gray-100 p-4"
+      className="editor-stage flex min-w-0 min-h-0 flex-1 items-start justify-center overflow-auto bg-gray-100 p-4"
       onClick={handleWorkspaceClick}
     >
 
@@ -85,14 +83,15 @@ function EditorWorkspace({
           }}
           onDrop={handleDrop}
           onClick={(event) => event.stopPropagation()}
-          className={`flex min-h-105 w-full max-w-2xl flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition-all duration-200 ${isDragging
+          className={`upload-panel flex min-h-105 w-full max-w-2xl flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition-all duration-200 ${isDragging
               ? "border-blue-500 bg-blue-50 scale-[1.01]"
               : "border-gray-300 bg-white hover:border-blue-400 hover:bg-blue-50/30"
             }`}
+          data-dragging={isDragging}
         >
           {/* Upload Icon */}
           <div
-            className={`mb-6 flex h-20 w-20 items-center justify-center rounded-2xl transition-colors ${isDragging
+            className={`upload-mark mb-6 flex h-20 w-20 items-center justify-center rounded-2xl transition-colors ${isDragging
                 ? "bg-blue-100 text-blue-600"
                 : "bg-blue-50 text-blue-500"
               }`}
@@ -127,7 +126,7 @@ function EditorWorkspace({
 
           {/* Browse Button */}
           <label
-            className="mt-7 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
+            className="upload-browse-button mt-7 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -204,7 +203,6 @@ function EditorWorkspace({
             currentPage={
               currentPage
             }
-            ocrActionRef={ocrActionRef}
             scale={scale}
             removedPdfTexts={
               removedPdfTexts
@@ -227,14 +225,6 @@ function EditorWorkspace({
             onPageSizeChange={
               handlePageSizeChange
             }
-            ocrWords={ocrWords}
-            selectedOcrWord={selectedOcrWord}
-            editedOcrWords={editedOcrWords}
-            removedOcrWords={removedOcrWords}
-            onRecognizedOcrWords={onRecognizedOcrWords}
-            onSelectOcrWord={onSelectOcrWord}
-            onEditOcrWord={onEditOcrWord}
-            onRemoveOcrWord={onRemoveOcrWord}
             regionCaptureRef={regionCaptureRef}
             activeTool={activeTool}
             selectedPdfTexts={selectedPdfTexts}

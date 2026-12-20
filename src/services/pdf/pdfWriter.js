@@ -82,21 +82,6 @@ function getColor(value = "#111827") {
   );
 }
 
-function getOcrBackgroundColor(word) {
-  const color = word.backgroundColor;
-
-  if (
-    typeof color === "string" &&
-    /^#[0-9a-fA-F]{6}$/.test(color)
-  ) {
-    return getColor(color);
-  }
-
-  // Fallback for OCR results created before background
-  // color sampling was added.
-  return rgb(1, 1, 1);
-}
-
 function getOpacity(style = {}, element = {}) {
   const value = Number(style.opacity ?? element.opacity ?? 1);
 
@@ -153,42 +138,6 @@ function coverText(page, box) {
   });
 
 }
-// PDF x/y start at bottom-left.
-function getOcrPdfBox(page, word) {
-  const sourceWidth = Number(word.sourceWidth);
-  const sourceHeight = Number(word.sourceHeight);
-
-  if (
-    !sourceWidth ||
-    !sourceHeight ||
-    sourceWidth <= 0 ||
-    sourceHeight <= 0
-  ) {
-    return null;
-  }
-
-  const scaleX = page.getWidth() / sourceWidth;
-  const scaleY = page.getHeight() / sourceHeight;
-
-  const x = Number(word.x) * scaleX;
-  const y =
-    page.getHeight() -
-    (Number(word.y) + Number(word.height)) * scaleY;
-
-  const width = Number(word.width) * scaleX;
-  const height = Number(word.height) * scaleY;
-
-  if (
-    ![x, y, width, height].every(Number.isFinite) ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    return null;
-  }
-
-  return { x, y, width, height };
-}
-
 // --------------------------------------------------
 // Editor coordinates to PDF coordinates
 // --------------------------------------------------
@@ -889,8 +838,6 @@ export async function createEditedPdf({
   removedPdfTexts = [],
   editedTexts = [],
   elements = [],
-  editedOcrWords = [],
-  removedOcrWords = [],
   pageOrder = null,
 }) {
   if (!file) {
@@ -954,102 +901,8 @@ export async function createEditedPdf({
     });
   }
 
-  // 3. Apply OCR changes to scanned PDF pages.
-  const removedOcrIds = new Set(
-    removedOcrWords.map((word) => word.id)
-  );
-
-  // Cover deleted OCR words.
-  for (const word of removedOcrWords) {
-    const page = pages[Number(word.pageNumber) - 1];
-    if (!page) continue;
-
-    const box = getOcrPdfBox(page, word);
-    if (!box) {
-      console.warn("Skipped OCR deletion: invalid bounds", word.id);
-      continue;
-    }
-
-    page.drawRectangle({
-      x: Math.max(0, box.x - 1),
-      y: Math.max(0, box.y - 1),
-      width: Math.min(
-        box.width + 2,
-        page.getWidth() - Math.max(0, box.x - 1)
-      ),
-      height: box.height + 2,
-     color: getOcrBackgroundColor(word),
-      borderWidth: 0,
-    });
-  }
-
-  // Cover original words and draw replacements.
-  for (const word of editedOcrWords) {
-    if (removedOcrIds.has(word.id)) continue;
-
-    const page = pages[Number(word.pageNumber) - 1];
-    if (!page) continue;
-
-    const box = getOcrPdfBox(page, word);
-
-    if (!box) {
-      console.warn("Skipped OCR edit: invalid bounds", word.id);
-      continue;
-    }
-
-    page.drawRectangle({
-      x: Math.max(0, box.x - 1),
-      y: Math.max(0, box.y - 1),
-      width: Math.min(
-        box.width + 2,
-        page.getWidth() - Math.max(0, box.x - 1)
-      ),
-      height: box.height + 2,
-      color: getOcrBackgroundColor(word),
-      borderWidth: 0,
-    });
-
-
-const replacement = String(word.text ?? "").trim();
-
-if (!replacement) continue;
-
-const font = pdfFonts.regularFont;
-const baseFontSize = Math.max(5, box.height * 0.78);
-const availableWidth = Math.max(1, box.width);
-
-const measuredWidth = font.widthOfTextAtSize(
-  replacement,
-  baseFontSize
-);
-
-const fontSize =
-  measuredWidth > availableWidth
-    ? Math.max(
-        4,
-        baseFontSize * (availableWidth / measuredWidth)
-      )
-    : baseFontSize;
-
-page.drawText(replacement, {
-  x: box.x,
-  y: box.y + Math.max(0, (box.height - fontSize) / 2),
-  size: fontSize,
-  font,
-  color: rgb(0, 0, 0),
-  maxWidth: availableWidth,
-});
-  }
-
-  // 4. Draw newly created editor elements.
-  const exportElements = [...elements].sort((a, b) => {
-  const layerA = a.type === "image" ? 0 : 1;
-  const layerB = b.type === "image" ? 0 : 1;
-
-  return layerA - layerB;
-});
-
-for (const element of exportElements) {
+  // 3. Draw newly created editor elements.
+  for (const element of elements) {
     const pageIndex = Number(element.pageNumber) - 1;
     const page = pages[pageIndex];
 
