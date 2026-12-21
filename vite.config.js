@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-const base = "/";
+const base = "/pdf-editor/";
 
 export default defineConfig({
   base,
